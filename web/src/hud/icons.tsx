@@ -76,6 +76,15 @@ export function FeedIcon() {
   );
 }
 
+export function ChartIcon() {
+  return (
+    <Icon>
+      <path d="M3.6 3.8v12.6h12.8" />
+      <path d="M6.4 13.2l3.2-4 2.6 2.2 4-5.4" />
+    </Icon>
+  );
+}
+
 export function PeopleIcon() {
   return (
     <Icon>

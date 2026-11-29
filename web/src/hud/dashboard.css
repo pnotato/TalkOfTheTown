@@ -1,0 +1,542 @@
+/*
+ * Analytics: a wide sheet over the town, under the top bar and above playback, so the replay can
+ * keep playing while its charts grow. Colours come from the theme tokens in index.css; mood colours
+ * arrive as --mood-* on the sheet itself (see Dashboard.tsx).
+ */
+.hud-dashboard-slot {
+  position: absolute;
+  top: var(--below-bar);
+  left: var(--gutter);
+  right: var(--gutter);
+  /* Room for the playback bar and a gap above it. */
+  bottom: calc(var(--gutter) + 76px);
+  display: flex;
+  justify-content: center;
+}
+
+.hud-sheet.hud-dashboard {
+  flex: 1;
+  max-width: 1240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Charts need a calm ground: far less of the town shows through than through the drawer. */
+  background: var(--grain), color-mix(in srgb, var(--surface) 93%, transparent);
+  animation: dash-in 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes dash-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.dash-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 12px 10px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dash-head h2 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.05;
+}
+
+.dash-head h2:focus {
+  outline: none;
+}
+
+.dash-head h2:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dash-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.dash-label {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--solid);
+  color: var(--on-solid);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dash-caveat {
+  font-style: italic;
+}
+
+.dash-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px 18px;
+  overscroll-behavior: contain;
+}
+
+.dash-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 160px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.dash-state p {
+  margin: 0;
+}
+
+.dash-empty {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dash-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.dash-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--raised) 70%, transparent);
+  box-shadow: 0 0 0 var(--edge-width) var(--edge);
+}
+
+.dash-panel[data-wide="true"] {
+  grid-column: 1 / -1;
+}
+
+.dash-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.dash-panel-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-stretch);
+  letter-spacing: var(--display-tracking);
+  text-transform: var(--display-case);
+}
+
+.dash-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dash-stats {
+  display: inline-flex;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dash-stat strong {
+  margin-left: 3px;
+  color: var(--ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-stat-perception::before,
+.dash-stat-interest::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: middle;
+  background: var(--perception);
+}
+
+.dash-stat-interest::before {
+  background: var(--interest);
+}
+
+.dash-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.dash-cohorts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.dash-soon {
+  border: 1.5px dashed var(--line);
+  background: transparent;
+  box-shadow: none;
+}
+
+.dash-soon p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.dash-soon-tag {
+  padding: 2px 8px;
+  border-radius: var(--pill);
+  background: var(--fill);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Charts. */
+
+.chart {
+  margin: 0;
+  min-width: 0;
+}
+
+.chart-body {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-rows: 170px 18px;
+}
+
+.chart-y {
+  position: relative;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-y span {
+  position: absolute;
+  right: 6px;
+  transform: translateY(50%);
+}
+
+.chart-plot {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.chart-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+  opacity: 0.7;
+}
+
+.chart-x {
+  grid-column: 2;
+  position: relative;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-x span {
+  position: absolute;
+  top: 3px;
+  transform: translateX(-50%);
+}
+
+.chart-x span:first-child {
+  transform: none;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-line[data-muted="true"] {
+  stroke-dasharray: 4 4;
+  opacity: 0.5;
+}
+
+/* A zero-length line with a round cap: a dot that stays round however the SVG stretches. */
+.chart-dot {
+  stroke-width: 8;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-dot[data-muted="true"] {
+  opacity: 0.5;
+}
+
+.chart-band {
+  opacity: 0.16;
+}
+
+.chart-layer {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent);
+  pointer-events: none;
+}
+
+.chart-cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--ink-soft);
+  pointer-events: none;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 6px;
+  z-index: 2;
+  display: grid;
+  gap: 3px;
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: min(10px, var(--radius-s));
+  background: var(--solid);
+  color: var(--on-solid);
+  font-size: 11.5px;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+  transform: translateX(10px);
+}
+
+.chart-tip[data-side="left"] {
+  transform: translateX(calc(-100% - 10px));
+}
+
+.chart-tip strong {
+  font-weight: 600;
+}
+
+.chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-tip-row b {
+  margin-left: auto;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-tip-row[data-muted="true"] {
+  opacity: 0.65;
+}
+
+.chart-key {
+  flex: none;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0 34px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend li[data-muted="true"] {
+  color: var(--muted);
+}
+
+/* The cohort bars: a real table, drawn as a list. */
+
+.bar-list {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.bar-list caption {
+  padding-bottom: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.bar-list th,
+.bar-list td {
+  padding: 5px 0;
+  vertical-align: middle;
+}
+
+.bar-list tbody th {
+  padding-right: 10px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.bar-list tbody th .chart-key {
+  margin-right: 7px;
+  vertical-align: -1px;
+}
+
+.bar-cell {
+  width: 100%;
+}
+
+.bar-cell-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar-track {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--fill);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.bar-value {
+  min-width: 26px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.bar-list td.bar-n {
+  padding-left: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bar-list tr[data-small="true"] th,
+.bar-list tr[data-small="true"] .bar-value {
+  color: var(--muted);
+}
+
+.bar-list tr[data-small="true"] .bar-fill,
+.bar-list tr[data-small="true"] .chart-key {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.bar-few {
+  font-style: italic;
+}
+
+@media (max-width: 1100px) {
+  .dash-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dash-cohorts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dash-body {
+    padding: 10px;
+  }
+
+  .dash-head {
+    padding-left: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hud-dashboard-slot {
+    z-index: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-dashboard {
+    animation: none;
+  }
+}
