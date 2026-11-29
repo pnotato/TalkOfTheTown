@@ -41,6 +41,7 @@ export interface Blob {
   perception: number;
   interest: number;
   emotions: Emotions;
+  profile: Profile;
   familyId: number;
   homeId: number;
   neighbourhoodId: number;
@@ -105,6 +106,13 @@ export interface Emotions {
   fear: number;
   sadness: number;
   anger: number;
+}
+
+export interface Profile {
+  occupation: string;
+  hobby: string;
+  quirk: string;
+  personality: string;
 }
 
 export interface RunEvent {

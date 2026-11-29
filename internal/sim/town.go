@@ -123,6 +123,7 @@ type Blob struct {
 	Perception      int      `json:"perception"`
 	Interest        int      `json:"interest"`
 	Emotions        Emotions `json:"emotions"`
+	Profile         Profile  `json:"profile"`
 	FamilyID        int      `json:"familyId"`
 	HomeID          int      `json:"homeId"`
 	NeighbourhoodID int      `json:"neighbourhoodId"`
@@ -351,6 +352,7 @@ func NewTown(rng *rand.Rand) Town {
 		blobs[i].Interest = StartInterest
 		blobs[i].Emotions = Emotions{Calm: StartCalm}
 		blobs[i].Name = names[nameOrder[i]]
+		blobs[i].Profile = newProfile(blobs[i])
 	}
 
 	return Town{Blobs: blobs, Families: families, Homes: homes}
