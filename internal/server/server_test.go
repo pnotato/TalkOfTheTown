@@ -1,10 +1,15 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -239,5 +244,105 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("MAX_BLOBS", "lots")
 	if _, err := ConfigFromEnv(); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+// serve sends a request with the given Accept-Encoding (empty: none) to h.
+func serve(h http.Handler, method, target, body, acceptEncoding string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if acceptEncoding != "" {
+		req.Header.Set("Accept-Encoding", acceptEncoding)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func gunzip(t *testing.T, b []byte) []byte {
+	t.Helper()
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestGzip(t *testing.T) {
+	const run = `{"seed":42,"choices":["m0-honest","m1-bold"]}`
+	plainRun := serve(newTest(), "POST", "/api/run", run, "").Body.Bytes()
+	plainTown := serve(newTest(), "GET", "/api/town?seed=42", "", "").Body.Bytes()
+	for _, c := range []struct {
+		name, method, target, body, accept string
+		want                               []byte // the plain body
+		gzipped                            bool
+	}{
+		{"run, not asked", "POST", "/api/run", run, "", plainRun, false},
+		{"run, gzip", "POST", "/api/run", run, "gzip", plainRun, true},
+		{"run, among others", "POST", "/api/run", run, "br, gzip;q=0.8, deflate", plainRun, true},
+		{"run, gzip refused", "POST", "/api/run", run, "gzip;q=0", plainRun, false},
+		{"run, other only", "POST", "/api/run", run, "br", plainRun, false},
+		{"town, gzip", "GET", "/api/town?seed=42", "", "gzip", plainTown, true},
+		{"tiny, gzip", "GET", "/api/health", "", "gzip", []byte("{\"status\":\"ok\"}\n"), false},
+		{"error, gzip", "GET", "/api/town?seed=x", "", "gzip", nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rec := serve(newTest(), c.method, c.target, c.body, c.accept)
+			if got := rec.Header().Get("Vary"); got != "Accept-Encoding" {
+				t.Errorf("Vary = %q, want Accept-Encoding", got)
+			}
+			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+				t.Errorf("Content-Type = %q", ct)
+			}
+			body := rec.Body.Bytes()
+			if ce := rec.Header().Get("Content-Encoding"); (ce == "gzip") != c.gzipped {
+				t.Fatalf("Content-Encoding = %q, want gzipped %v", ce, c.gzipped)
+			}
+			if c.gzipped {
+				if rec.Header().Get("Content-Length") != "" {
+					t.Error("gzipped response kept the plain Content-Length")
+				}
+				if len(body) >= len(c.want) {
+					t.Errorf("gzipped %d bytes from %d", len(body), len(c.want))
+				}
+				body = gunzip(t, body)
+			}
+			if c.want != nil && !bytes.Equal(body, c.want) {
+				t.Fatalf("body differs from the plain body (%d vs %d bytes)", len(body), len(c.want))
+			}
+		})
+	}
+}
+
+// A run sent gzipped is still saved as the plain bytes.
+func TestGzipRunSavedPlain(t *testing.T) {
+	dir := t.TempDir()
+	plain := serve(newWithRuns(t.TempDir()), "POST", "/api/run", fullRunBody, "").Body.Bytes()
+	rec := serve(newWithRuns(dir), "POST", "/api/run", fullRunBody, "gzip")
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatal("full run was not gzipped")
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, fullRunFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(saved, plain) || !bytes.Equal(gunzip(t, rec.Body.Bytes()), plain) {
+		t.Fatal("saved file or decompressed body differs from the plain body")
+	}
+}
+
+// Built client files pass through untouched, apart from Vary.
+func TestGzipLeavesStaticAlone(t *testing.T) {
+	static := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		_, _ = w.Write(bytes.Repeat([]byte("x"), 4096))
+	})
+	h := New(Config{MaxRounds: DefaultMaxRounds, MaxBlobs: DefaultMaxBlobs}, sim.StubBrain{}, nil, static)
+	rec := serve(h, "GET", "/assets/index.js", "", "gzip")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "" || rec.Body.Len() != 4096 {
+		t.Fatalf("status %d, Content-Encoding %q, %d bytes", rec.Code, rec.Header().Get("Content-Encoding"), rec.Body.Len())
 	}
 }

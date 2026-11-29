@@ -156,6 +156,7 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 	log.Label, log.Company, log.Moments = a.Label, a.Company.Name, []MomentLog{}
 	// Before the loop, so a run that stops at round 0 still places the blobs.
 	log.Map, log.Start = newWalkMap(g), slices.Clone(walk.at)
+	var reached []int // blobs the company told this round, if it announced
 	for r := range RunRounds {
 		k := r / MomentEvery
 		switch r % MomentEvery {
@@ -166,7 +167,7 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 				return log, nil
 			}
 			o := opts[k]
-			st.announce(float64(o.Claimed), rng)
+			reached = st.announce(float64(o.Claimed), rng)
 			log.Moments = append(log.Moments, MomentLog{ID: a.Moments[k].ID, Round: r, OptionID: o.ID,
 				Headline: o.Headline, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility})
 		case ShipAfter:
@@ -177,7 +178,7 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 		}
 		paths := walk.round(TicksPerRound) // MODEL.md#round-order: movement, then actions
 		round := st.Step(rng)
-		round.Paths = paths
+		round.Paths, round.Company, reached = paths, reached, nil
 		log.Rounds = append(log.Rounds, round)
 	}
 	return log, nil

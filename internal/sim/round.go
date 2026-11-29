@@ -97,15 +97,23 @@ type blobState struct {
 	feel                 feelings // MODEL.md#emotions
 	// sources is only looked up and counted, never iterated, so map order can't leak.
 	sources map[int]bool
+	// via is the event (RunEvent.Src numbering) this story first reached the blob in, or
+	// CompanyID for the announcement, and depth is that event's hop (0 for the company).
+	// Telemetry only: no rule reads them.
+	via, depth int
 }
 
 // feedPost is one story as it appeared on social media this story cycle: who posted it, the
-// claim their readers get, and the tone and feelings that claim carries.
+// claim their readers get, and the tone and feelings that claim carries. ev, hop and heard are
+// the post's event index, hop and Heard, for the telemetry of a scroll that reads it.
 type feedPost struct {
 	from  int
 	claim float64
 	tone  float64
 	feel  feelings
+	ev    int
+	hop   int
+	heard float64
 }
 
 // State is a run in progress. Scores are float64 per MODEL.md#interactions.
@@ -118,6 +126,7 @@ type State struct {
 	blobs       []blobState
 	parentOf    map[[2]int]bool // {parent, child}; lookups only
 	feed        []feedPost      // posts this story cycle, oldest first; MODEL.md#scrolling
+	events      int             // events logged so far this run: the index of the next one
 }
 
 // NewState starts a run on town. The town is not modified.
@@ -139,9 +148,9 @@ func NewState(t Town, brain Brain) *State {
 }
 
 // announce resets heard/sources and makes the company's direct hearings,
-// per MODEL.md#announcements. Unexported: #15 owns the announcement API.
-// Leaders are reached without an rng draw; others draw once each, by id.
-func (s *State) announce(claimed float64, rng *rand.Rand) {
+// per MODEL.md#announcements, and returns the blobs it reached, by id. Unexported: #15 owns the
+// announcement API. Leaders are reached without an rng draw; others draw once each, by id.
+func (s *State) announce(claimed float64, rng *rand.Rand) []int {
 	for i := range s.blobs {
 		s.blobs[i].hasHeard, s.blobs[i].heard = false, 0
 		s.blobs[i].sources = map[int]bool{}
@@ -150,11 +159,15 @@ func (s *State) announce(claimed float64, rng *rand.Rand) {
 	// feed at the same moment their claims leave the blobs' heads.
 	s.feed = s.feed[:0]
 	tone, feel := 50+claimed/2, newsFeelings(claimed)
+	reached := []int{}
 	for i, b := range s.Town.Blobs {
 		if hasTrait(b, TraitLeader) || rng.Float64() < DirectReach {
 			s.hear(i, CompanyID, claimed, tone, ChannelCompany, feel)
+			s.blobs[i].via, s.blobs[i].depth = CompanyID, 0
+			reached = append(reached, i)
 		}
 	}
+	return reached
 }
 
 func hasTrait(b Blob, t Trait) bool {
@@ -273,11 +286,61 @@ func repeat(sources map[int]bool, sp int) float64 {
 // kFeel is k from MODEL.md#influence without credibility, which is how hard a hearing moves
 // feelings (MODEL.md#emotions): a broken promise makes blobs doubt the company, not each other.
 func (s *State) kFeel(l, sp int, ch Channel) float64 {
+	return s.factors(l, sp, ch).kFeel()
+}
+
+// factors fills the multipliers of k (MODEL.md#influence) for listener l hearing sp; hear fills
+// the rest.
+func (s *State) factors(l, sp int, ch Channel) hearFactors {
 	cw := ChannelW
 	if ch == ChannelPost {
 		cw = ChannelPostW
 	}
-	return cred(s.Town.Blobs[l]) * s.pers(sp) * s.trust(l, sp) * cw * repeat(s.blobs[l].sources, sp)
+	return hearFactors{trust: s.trust(l, sp), cred: cred(s.Town.Blobs[l]), pers: s.pers(sp), channel: cw,
+		repeat: repeat(s.blobs[l].sources, sp)}
+}
+
+// hearFactors is why one listener's scores moved in one hearing: the factors of MODEL.md#influence as
+// hear used them. RunEvent logs them per listener; see its doc for how they rebuild a change.
+type hearFactors struct {
+	trust, cred, pers, channel, repeat float64
+	alpha                              float64
+	toneGap, claimGap                  float64 // tone − perception before, claim − interest before
+	capped                             bool    // AlphaPerK × k was above AlphaCap
+	dominant                           Emotion // the listener's strongest feeling after, if this hearing changed it
+}
+
+// kFeel is k without credibility, multiplied in the order the model has always used, so the
+// result is bit-for-bit what it was before the factors were recorded.
+func (h hearFactors) kFeel() float64 { return h.cred * h.pers * h.trust * h.channel * h.repeat }
+
+// round3 rounds a multiplier for the log. Alpha gets 4 places and gaps 1 (round1), which
+// rebuilds the logged dp and di within 0.1.
+func round3(x float64) float64 { return math.Round(x*1000) / 1000 }
+
+// addHearing logs h for e's listener at index k of e.To, after those before it.
+func (e *RunEvent) addHearing(k int, h hearFactors) {
+	e.Trust = append(e.Trust, round3(h.trust))
+	e.Cred = append(e.Cred, round3(h.cred))
+	e.Pers = append(e.Pers, round3(h.pers))
+	e.Channel = append(e.Channel, round3(h.channel))
+	e.Repeat = append(e.Repeat, round3(h.repeat))
+	e.Alpha = append(e.Alpha, math.Round(h.alpha*10000)/10000)
+	e.ToneGap = append(e.ToneGap, round1(h.toneGap))
+	e.ClaimGap = append(e.ClaimGap, round1(h.claimGap))
+	// Capped and Dominant stay nil until some listener needs them, then fill in up to k.
+	if h.capped && e.Capped == nil {
+		e.Capped = make([]bool, k)
+	}
+	if e.Capped != nil {
+		e.Capped = append(e.Capped, h.capped)
+	}
+	if h.dominant != EmotionNone && e.Dominant == nil {
+		e.Dominant = make([]Emotion, k)
+	}
+	if e.Dominant != nil {
+		e.Dominant = append(e.Dominant, h.dominant)
+	}
 }
 
 // retellTone is T from MODEL.md#influence.
@@ -286,14 +349,21 @@ func retellTone(tellerPerception, c float64) float64 {
 }
 
 // hear applies one hearing (MODEL.md#influence) to listener l, and spreads the feelings it
-// carries (MODEL.md#emotions). Feelings never change a score.
-func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) {
-	kf := s.kFeel(l, sp, ch)
-	alpha := math.Min(AlphaCap, AlphaPerK*(kf*s.Credibility))
+// carries (MODEL.md#emotions). Feelings never change a score. It reports why the scores moved.
+func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) hearFactors {
+	h := s.factors(l, sp, ch)
+	kf := h.kFeel()
+	raw := AlphaPerK * (kf * s.Credibility)
+	alpha := math.Min(AlphaCap, raw)
 	b := &s.blobs[l]
+	h.alpha, h.toneGap, h.claimGap, h.capped = alpha, tone-b.perception, c-b.interest, raw > AlphaCap
 	b.interest = clampScore(b.interest + alpha*(c-b.interest))
 	b.perception = clampScore(b.perception + alpha*(tone-b.perception))
+	was := dominant(b.feel)
 	blend(&b.feel, feel, math.Min(FeelCap, FeelPerK*kf*arousal(feel)))
+	if now := dominant(b.feel); now != was {
+		h.dominant = now
+	}
 	if !b.hasHeard {
 		b.heard, b.hasHeard = c, true
 	} else {
@@ -301,6 +371,7 @@ func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) {
 		b.heard = (b.heard*n + c) / (n + 1)
 	}
 	b.sources[sp] = true
+	return h
 }
 
 func (s *State) partner(a int, rng *rand.Rand) int {
@@ -355,17 +426,53 @@ func (s *State) readers(sp int, rng *rand.Rand) []int {
 //
 // Words, Thought and Replies are written after the run by a Voice (Narrate in voice.go). They
 // never change a number; Step leaves them empty.
+//
+// Event index: the run's events numbered from 0 in log order, round by round, so event j of
+// round r has index len(rounds[0].events) + … + len(rounds[r-1].events) + j. Src uses it.
+//
+// Src and Hop trace the story back to the company. The speaker of a talk or post retells the
+// story it first heard this story cycle, so Src is the event it first heard it in (a scroll, a
+// talk or a post it was a listener of), or -1 when the company told it directly (Round.Company),
+// and Hop is 1 more than that event's hop (the company counts as 0). A scroll's Src is the post
+// it read, and it has that post's Hop, Claim and Heard: the reader is one more listener of it.
+// Src is always earlier than the event itself and in the same story cycle; Hop is at least 1.
+//
+// Trust through Dominant say why each listener's scores moved (for a scroll, the reader, From):
+// the factors of MODEL.md#influence, one entry per To, same order, like DP and DI. With the
+// round's Credibility, k = Trust × Cred × Pers × Channel × Repeat × Credibility and
+// Alpha = min(AlphaCap, AlphaPerK × k); then DP = Alpha × ToneGap and DI = Alpha × ClaimGap
+// (never clamped: tone and claim lie in 0–100). It is a capped product, so no split of a change
+// into additive parts is exact. Multipliers are rounded to 0.001, Alpha to 0.0001 and the gaps
+// to 0.1, which rebuilds the logged DP and DI within 0.1.
+//
+// Heard, Src, Hop and the factors are missing from logs before RunLog.Version 1.
 type RunEvent struct {
-	From    int       `json:"f"`
-	To      []int     `json:"to"`
-	Post    bool      `json:"p"`
-	Scroll  bool      `json:"s,omitempty"` // true for a scroll: From read To[0]'s post
-	Claim   float64   `json:"c"`           // strength told, 0–100
-	DP      []float64 `json:"dp"`          // perception change per To, same order
-	DI      []float64 `json:"di"`          // interest change per To, same order
-	Words   string    `json:"w"`           // what From said or posted; for a scroll, the post From read
-	Thought string    `json:"t"`           // what From thought
-	Replies []string  `json:"r"`           // what each To thought on hearing it, same order; empty for a scroll
+	From     int       `json:"f"`
+	To       []int     `json:"to"`
+	Post     bool      `json:"p"`
+	Scroll   bool      `json:"s,omitempty"`       // true for a scroll: From read To[0]'s post
+	Claim    float64   `json:"c"`                 // strength told, 0–100
+	Heard    float64   `json:"h" ts:"optional"`   // what the speaker had heard before it spoke (for a scroll, the poster), 0–100
+	Src      int       `json:"src" ts:"optional"` // event index this telling came from, -1 = the company
+	Hop      int       `json:"hop" ts:"optional"` // tellings between the company and these listeners, from 1
+	DP       []float64 `json:"dp"`                // perception change per To, same order
+	DI       []float64 `json:"di"`                // interest change per To, same order
+	Trust    []float64 `json:"tr,omitempty"`      // MODEL.md#trust, listener in speaker
+	Cred     []float64 `json:"cr,omitempty"`      // listener credulity
+	Pers     []float64 `json:"pe,omitempty"`      // speaker persuasiveness
+	Channel  []float64 `json:"ch,omitempty"`      // ChannelW in person, ChannelPostW on social media
+	Repeat   []float64 `json:"re,omitempty"`      // MODEL.md#repeat
+	Alpha    []float64 `json:"a,omitempty"`       // fraction of the way the scores moved
+	ToneGap  []float64 `json:"gp,omitempty"`      // tone − the listener's perception before
+	ClaimGap []float64 `json:"gi,omitempty"`      // claim − the listener's interest before
+	// Capped is true where AlphaPerK × k was above AlphaCap; absent when no listener was capped.
+	Capped []bool `json:"x,omitempty"`
+	// Dominant is the listener's strongest feeling after, where this hearing changed it, and ""
+	// where it did not; absent when no listener's changed.
+	Dominant []Emotion `json:"de,omitempty"`
+	Words    string    `json:"w"` // what From said or posted; for a scroll, the post From read
+	Thought  string    `json:"t"` // what From thought
+	Replies  []string  `json:"r"` // what each To thought on hearing it, same order; empty for a scroll
 }
 
 // Round is one played round. Perception/Interest/Emotions are indexed by blob id,
@@ -379,12 +486,25 @@ type Round struct {
 	AvgPerception float64    `json:"avgPerception"`
 	AvgInterest   float64    `json:"avgInterest"`
 	Paths         [][]int    `json:"paths"` // paths[b][k] = blob b's node after k ticks; k = 0 is where the round starts
+	// Credibility is the company's credibility (MODEL.md#run-state) in every hearing this round,
+	// the company's own included, rounded to 0.001: only a ship changes it, and a ship comes
+	// before the round's hearings. It is the last factor of k; see RunEvent.
+	Credibility float64 `json:"cy" ts:"optional"`
+	// Company is the blobs the company told directly, by id, on a round that opens with an
+	// announcement (MODEL.md#announcements); absent otherwise.
+	Company []int `json:"co,omitempty"`
 }
+
+// RunLogVersion is RunLog.Version. Bump it when the log gains or changes data the client reads.
+// 1 adds the thought telemetry: RunEvent's Heard, Src, Hop and listener factors, and Round's
+// Credibility and Company.
+const RunLogVersion = 1
 
 // RunLog is the replay contract with the client.
 type RunLog struct {
-	Label   string      `json:"label"`   // always "SIMULATED"; the UI must show it
-	Company string      `json:"company"` // fictional company name
+	Version int         `json:"version,omitempty"` // RunLogVersion; absent in logs from before versioning
+	Label   string      `json:"label"`             // always "SIMULATED"; the UI must show it
+	Company string      `json:"company"`           // fictional company name
 	Seed    uint64      `json:"seed"`
 	Town    Town        `json:"town"`  // initial town
 	Map     WalkMap     `json:"map"`   // the walk graph paths index into
@@ -396,7 +516,7 @@ type RunLog struct {
 
 // NewRunLog starts an empty log for town.
 func NewRunLog(seed uint64, t Town) RunLog {
-	return RunLog{Label: ContentLabel, Seed: seed, Town: t, Map: WalkMap{Nodes: [][2]float64{}}, Start: []int{},
+	return RunLog{Version: RunLogVersion, Label: ContentLabel, Seed: seed, Town: t, Map: WalkMap{Nodes: [][2]float64{}}, Start: []int{},
 		Rounds: []Round{}, Moments: []MomentLog{}}
 }
 
@@ -406,7 +526,8 @@ func round1(x float64) float64 { return math.Round(x*10) / 10 }
 // Announce, ship and movement run before Step, per MODEL.md#round-order;
 // Step is social only and leaves Paths empty for the caller to fill.
 func (s *State) Step(rng *rand.Rand) Round {
-	r := Round{Index: s.Round, Events: []RunEvent{}, Emotions: newEmotionLog(len(s.blobs)), Paths: [][]int{}}
+	r := Round{Index: s.Round, Events: []RunEvent{}, Emotions: newEmotionLog(len(s.blobs)), Paths: [][]int{},
+		Credibility: round3(s.Credibility)}
 	for i, B := range s.Town.Blobs {
 		acted := s.act(i, B, &r, rng)
 		// A blob that did nothing this round may scroll social media instead. MODEL.md#scrolling.
@@ -458,18 +579,29 @@ func (s *State) act(i int, B Blob, r *Round, rng *rand.Rand) bool {
 	}
 	c := s.brain.Retell(Retelling{Teller: i, Listener: listener, TellerPerception: b.perception, Heard: b.heard, Channel: ch}).Strength
 	tone, feel := retellTone(b.perception, c), toldFeelings(b.feel, c)
-	e := RunEvent{From: i, To: to, Post: posting, Claim: round1(c), DP: []float64{}, DI: []float64{}, Replies: []string{}}
-	for _, l := range to {
-		p0, i0 := s.blobs[l].perception, s.blobs[l].interest
-		s.hear(l, i, c, tone, ch, feel)
+	e := RunEvent{From: i, To: to, Post: posting, Claim: round1(c), Heard: round1(b.heard), Src: b.via,
+		Hop: b.depth + 1, DP: []float64{}, DI: []float64{}, Replies: []string{}}
+	for k, l := range to {
+		p0, i0, first := s.blobs[l].perception, s.blobs[l].interest, !s.blobs[l].hasHeard
+		h := s.hear(l, i, c, tone, ch, feel)
+		if first {
+			s.blobs[l].via, s.blobs[l].depth = s.events, e.Hop
+		}
 		e.DP = append(e.DP, round1(s.blobs[l].perception-p0))
 		e.DI = append(e.DI, round1(s.blobs[l].interest-i0))
+		e.addHearing(k, h)
 	}
-	r.Events = append(r.Events, e)
 	if posting {
-		s.feed = append(s.feed, feedPost{from: i, claim: c, tone: tone, feel: feel})
+		s.feed = append(s.feed, feedPost{from: i, claim: c, tone: tone, feel: feel, ev: s.events, hop: e.Hop, heard: e.Heard})
 	}
+	s.log(r, e)
 	return true
+}
+
+// log appends e to round r and counts it toward the run's event index.
+func (s *State) log(r *Round, e RunEvent) {
+	r.Events = append(r.Events, e)
+	s.events++
 }
 
 // scroll has blob i read one post from this story's feed, drawn uniformly among those by other
@@ -496,15 +628,23 @@ func (s *State) scroll(i int, r *Round, rng *rand.Rand) {
 		}
 		k--
 	}
-	p0, i0 := s.blobs[i].perception, s.blobs[i].interest
-	s.hear(i, chosen.from, chosen.claim, chosen.tone, ChannelPost, chosen.feel)
-	r.Events = append(r.Events, RunEvent{
+	p0, i0, first := s.blobs[i].perception, s.blobs[i].interest, !s.blobs[i].hasHeard
+	h := s.hear(i, chosen.from, chosen.claim, chosen.tone, ChannelPost, chosen.feel)
+	if first {
+		s.blobs[i].via, s.blobs[i].depth = s.events, chosen.hop
+	}
+	e := RunEvent{
 		From:    i,
 		To:      []int{chosen.from},
 		Scroll:  true,
 		Claim:   round1(chosen.claim),
+		Heard:   chosen.heard,
+		Src:     chosen.ev,
+		Hop:     chosen.hop,
 		DP:      []float64{round1(s.blobs[i].perception - p0)},
 		DI:      []float64{round1(s.blobs[i].interest - i0)},
 		Replies: []string{},
-	})
+	}
+	e.addHearing(0, h)
+	s.log(r, e)
 }
