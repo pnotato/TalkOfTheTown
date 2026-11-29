@@ -13,6 +13,7 @@ import { useReducedMotion } from "../scene/blobMedia.ts";
 import BlobCard from "../inspector/BlobCard.tsx";
 import { useBlobSelection } from "../inspector/BlobSelection.tsx";
 import { stepSelection } from "../inspector/inspectorModel.ts";
+import ThoughtLog from "../inspector/ThoughtLog.tsx";
 import { feedAt, headlineAt } from "./feed.ts";
 import FeedView from "./FeedView.tsx";
 import { BrandMark, CloseIcon, FeedIcon, MegaphoneIcon, PeopleIcon } from "./icons.tsx";
@@ -282,7 +283,9 @@ export default function GameHud({
 
       {profile ? (
         <div ref={card} className="hud-card">
-          <BlobCard profile={profile} onClose={closeCard} onStep={step} />
+          <BlobCard profile={profile} onClose={closeCard} onStep={step}>
+            {run && <ThoughtLog run={run} round={round} blobId={profile.id} />}
+          </BlobCard>
         </div>
       ) : (
         run &&
