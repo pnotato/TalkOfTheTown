@@ -609,6 +609,198 @@
   font-style: italic;
 }
 
+/* The thought log: every hearing and telling so far, newest first, folded away by default. */
+
+.thoughts {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.thoughts-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  list-style: none;
+}
+
+.thoughts-summary::-webkit-details-marker {
+  display: none;
+}
+
+.thoughts-summary::before {
+  content: "";
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  flex: none;
+  margin-right: 2px;
+  transform: translateY(-1px) rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.thoughts[open] > .thoughts-summary::before {
+  transform: translateY(-3px) rotate(45deg);
+}
+
+.thoughts-summary:hover {
+  color: var(--ink-soft);
+}
+
+.thoughts-count {
+  margin-left: auto;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.thoughts-note,
+.thoughts-empty {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.thoughts-note {
+  font-style: italic;
+}
+
+.thoughts-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 6px 0 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.thought {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.thought:last-child {
+  border-bottom: 0;
+}
+
+.thought-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--ink-soft);
+}
+
+.thought-round {
+  flex: none;
+  min-width: 26px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.thought-lead {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inspector-card .thought-name {
+  min-height: 24px;
+  margin: -4px 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.inspector-card .thought-name:hover {
+  text-decoration-color: currentColor;
+}
+
+.thought-words,
+.thought-mind {
+  margin: 0;
+  padding-left: 32px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.thought-words {
+  display: block;
+}
+
+.thought-mind {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.thought-chips,
+.thought-factors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.thought-chips {
+  padding-left: 32px;
+}
+
+.thought-factors {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thought-chip {
+  padding: 1px 7px;
+  border-radius: var(--pill);
+  background: color-mix(in srgb, var(--chip-hue) var(--tint), var(--tint-base));
+  color: color-mix(in srgb, var(--chip-hue) var(--deep), var(--deep-base));
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.thought-chip-perception {
+  --chip-hue: var(--perception);
+}
+
+.thought-chip-interest {
+  --chip-hue: var(--interest);
+}
+
+.thought-chip[data-sign="down"] {
+  --chip-hue: var(--bad);
+}
+
+.thought-chip-factor {
+  --chip-hue: var(--muted);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 /* Directory. */
 
 .inspector-picker {
@@ -861,7 +1053,8 @@
   .meter-fill,
   .emotion-segment,
   .portrait,
-  .card-mood-dot {
+  .card-mood-dot,
+  .thoughts-summary::before {
     transition: none;
   }
 
