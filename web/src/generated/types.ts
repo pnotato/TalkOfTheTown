@@ -14,6 +14,8 @@ export type Trait =
   | "recluse"
   | "leader";
 
+export type Emotion = "calm" | "joy" | "trust" | "surprise" | "fear" | "sadness" | "anger";
+
 export interface Town {
   blobs: Blob[];
   families: Family[];
@@ -21,6 +23,7 @@ export interface Town {
 }
 
 export interface RunLog {
+  version?: number;
   label: string;
   company: string;
   seed: number;
@@ -75,6 +78,7 @@ export interface Round {
   avgPerception: number;
   avgInterest: number;
   paths: number[][];
+  co?: number[];
 }
 
 export interface MomentLog {
@@ -111,10 +115,14 @@ export interface RunEvent {
   f: number;
   to: number[];
   p: boolean;
-  s: boolean;
+  s?: boolean;
   c: number;
+  h?: number;
+  src?: number;
+  hop?: number;
   dp: number[];
   di: number[];
+  why?: Hearing[];
   w: string;
   t: string;
   r: string[];
@@ -136,4 +144,18 @@ export interface Option {
   text: string;
   claimed: number;
   delivered: number;
+}
+
+export interface Hearing {
+  tr: number;
+  cr: number;
+  pe: number;
+  ch: number;
+  re: number;
+  cy: number;
+  a: number;
+  gp: number;
+  gi: number;
+  x?: boolean;
+  de?: Emotion;
 }

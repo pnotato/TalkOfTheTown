@@ -28,8 +28,8 @@ const (
 var goldenChoices = []string{"m0-honest", "m1-bold", "m2-honest", "m3-bold", "m4-upbeat"}
 
 // goldenBytes encodes the golden run as compact JSON with one blob, round or
-// moment per line (and ten map nodes per line): about 480 KB, most of it the
-// rounds' paths, and a git diff still points at the round that changed.
+// moment per line (and ten map nodes per line): about 1.2 MB, most of it the
+// rounds' paths and thought telemetry, and a git diff still points at the round that changed.
 func goldenBytes(t *testing.T) []byte {
 	t.Helper()
 	l := mustRun(t, goldenSeed, goldenChoices)
@@ -52,7 +52,7 @@ func goldenBytes(t *testing.T) []byte {
 		}
 		b.WriteString("\n]")
 	}
-	fmt.Fprintf(&b, `{"label":%q,"company":%q,"seed":%d,"town":{`, l.Label, l.Company, l.Seed)
+	fmt.Fprintf(&b, `{"version":%d,"label":%q,"company":%q,"seed":%d,"town":{`, l.Version, l.Label, l.Company, l.Seed)
 	list("blobs", len(l.Town.Blobs), func(i int) any { return l.Town.Blobs[i] })
 	b.WriteString(",\n\"families\":")
 	enc(l.Town.Families)
@@ -122,7 +122,7 @@ func firstDiff(g, w RunLog) string {
 	for _, f := range []struct {
 		name string
 		g, w any
-	}{{"label", g.Label, w.Label}, {"company", g.Company, w.Company}, {"seed", g.Seed, w.Seed}} {
+	}{{"version", g.Version, w.Version}, {"label", g.Label, w.Label}, {"company", g.Company, w.Company}, {"seed", g.Seed, w.Seed}} {
 		if !reflect.DeepEqual(f.g, f.w) {
 			return fmt.Sprintf("%s: got %v, want %v", f.name, f.g, f.w)
 		}
@@ -217,6 +217,7 @@ func TestInvariants(t *testing.T) {
 			t.Run(fmt.Sprintf("seed%d/%s", seed, name), func(t *testing.T) {
 				l := mustRun(t, seed, choices)
 				checkRunLog(t, l, choices)
+				checkTelemetry(t, l)
 				a, _ := json.Marshal(l)
 				b, _ := json.Marshal(mustRun(t, seed, choices))
 				if !bytes.Equal(a, b) {
