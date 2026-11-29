@@ -26,7 +26,7 @@ Master document for blob properties and interactions. Every rule is either cited
 - `traits`: personality tags. See Traits.
 - `perception`: 0–100. What the blob thinks of the company. Starts at 50 *(design)*.
 - `interest`: 0–100. How much the blob cares. Starts at 20 *(design)*.
-- `emotions`: how the blob feels, as shares in percent that add up to 100: calm, joy, trust, surprise, fear, sadness and anger. Starts all calm *(design)*. The blob's colour and face show its biggest share. See [MODEL.md](./MODEL.md#emotions).
+- `emotions`: how the blob feels, as shares in percent that add up to 100: calm, joy, trust, surprise, fear, sadness and anger. Starts all calm *(design)*. The blob's colour and face show its biggest share. Skeptics anger more at a let-down, anger builds with each broken promise and fades slowly, and angry blobs talk more *(design)*. See [MODEL.md](./MODEL.md#emotions).
 
 No win or lose. Aim for both scores high by the end.
 
@@ -203,3 +203,11 @@ Each round a blob talks, posts, scrolls social media, or idles.
 [41] W. J. Brady, J. A. Wills, J. T. Jost, J. A. Tucker, and J. J. Van Bavel, "Emotion shapes the diffusion of moralized content in social networks," *Proc. Natl. Acad. Sci. USA*, vol. 114, no. 28, pp. 7313–7318, Jul. 2017, doi: 10.1073/pnas.1618923114.
 
 [42] R. Plutchik, *Emotion: A Psychoevolutionary Synthesis*. New York, NY, USA: Harper & Row, 1980.
+
+[43] Y. Grégoire, T. M. Tripp, and R. Legoux, "When customer love turns into lasting hate: The effects of relationship strength and time on customer revenge and avoidance," *J. Marketing*, vol. 73, no. 6, pp. 18–32, Nov. 2009.
+
+[44] W. J. Brady, K. McLoughlin, T. N. Doan, and M. J. Crockett, "How social learning amplifies moral outrage expression in online social networks," *Sci. Adv.*, vol. 7, no. 33, Art. no. eabe5641, Aug. 2021, doi: 10.1126/sciadv.abe5641.
+
+[45] B. Rimé, "Emotion elicits the social sharing of emotion: Theory and empirical review," *Emotion Rev.*, vol. 1, no. 1, pp. 60–85, Jan. 2009, doi: 10.1177/1754073908097189.
+
+[46] P. Verduyn and S. Lavrijsen, "Which emotions last longest and why: The role of event importance and rumination," *Motivation Emotion*, vol. 39, no. 1, pp. 119–127, 2015.

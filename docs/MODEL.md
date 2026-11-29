@@ -230,7 +230,7 @@ if r % 10 == 8: ship(story[r/10])              // #shipping
 repeat 10 times: move every blob one tick      // #movement
 for b in blobs (by id): act(b)                 // #actions
 for b in blobs: b.interest += 0.03 * (10 - b.interest)   // #decay
-for b in blobs: b.F += 0.10 * (calm - b.F)               // #emotions
+for b in blobs: calm_down(b.F)                           // #calming-down
 record town averages
 ```
 
@@ -490,9 +490,38 @@ Every blob also has an emotion mix `F`: seven shares in percent that always add 
 | `anger` | angry, red |
 
 - Every blob starts at calm 100 ([#starting-scores](#starting-scores)).
-- Emotions change no score, event or draw *(design)*. Every perception, interest, event and path is exactly what it was before emotions existed; they are a layer on top that the player watches spread.
+- Emotions change no score. Perception, interest, `heard`, credibility and drift never read `F` *(design)*.
+- Emotions do change one draw: anger makes a blob more likely to act that round ([#feelings-change-behaviour](#feelings-change-behaviour)). This replaces the earlier rule that emotions changed no event or draw. Through extra hearings, anger reaches scores indirectly; that is intended.
 - A blob wears the face and colour of its biggest share. Calm wins ties, so a blob only changes colour once a feeling outweighs its calm *(design)*. That rule lives in the client (`moodForEmotions` in `web/src/scene/blobMood.ts`), since the sim only logs the mix.
 - The log records each blob's mix after every round, each share rounded to a whole percent (`Round.emotions`), and the starting mix on `Blob.emotions`.
+
+### Constants
+
+All names are Go constants in `internal/sim`. Values are *(design)* unless a source is given.
+
+| Constant | Value | Unit | Meaning | Source |
+|---|---|---|---|---|
+| `FeelRate` | 0.40 | fraction | base blend rate of one hearing | *(design)* |
+| `FeelCap` | 0.60 | fraction | most one hearing can move `F` | *(design)* |
+| `ShipFeelRate` | 0.008 | per point of gap | blend rate at a ship | *(design)* |
+| `ShipFeelCap` | 0.80 | fraction | most one ship can move `F` | *(design)* |
+| `AngerHalfGap` | 20 | claim points | effective let-down at which a ship's feeling is half anger | *(design)* |
+| `GrudgeStep` | 0.25 | per broken promise | how much each earlier broken promise sharpens the next let-down | *(design)*, [43], [44] |
+| `GrudgeCap` | 2.0 | multiplier | most the grudge can sharpen a let-down | *(design)* |
+| `AngerActBoost` | 0.30 | probability at anger 100 | extra chance to act in a round | *(design)*, [39], [45] |
+| `CalmRate` | 0.10 | per round | fade toward calm, every feeling but anger | *(design)* |
+| `AngerCalmRate` | 0.04 | per round | fade toward calm, anger | *(design)*, [46] |
+| `SourWeight` | 0.50 | fraction | how much of the company's lost credibility a retelling carries as anger | *(design)* |
+
+| Credulity tag | `ire(b)` | Source |
+|---|---|---|
+| `skeptic` | 1.5 | *(design)*, [43] |
+| none | 1.0 | |
+| `gullible` | 0.6 | *(design)* |
+
+- `ire` is how hard a blob takes a let-down. Skeptics hold the company to what it said; gullible blobs make excuses for it *(design)*. Shape plays no part.
+- `ire` only scales anger. It never makes a blob believe more or less; that is `cred` ([#influence](#influence)).
+- Expectation-disconfirmation drives dissatisfaction [29]; a sense of betrayal turns it into anger and a desire for revenge [43]. No source gives a per-trait multiplier, so 1.5 and 0.6 are *(design)*.
 
 ### What a hearing carries
 
@@ -502,15 +531,18 @@ Every hearing carries an emotion mix `M`, the same way it carries a claim and a 
 news(c)  = (1 − c/100) × honest + (c/100) × bold
 honest   = trust 60, joy 20, calm 20
 bold     = surprise 50, joy 30, fear 20
+sour     = SourWeight × (1 − credibility)                  // 0 until a promise is broken
+told(c)  = (1 − sour) × news(c) + sour × (anger 100)
 
 company announcement:  M = news(claimed)
-retelling by s:        M[e]    = s.F[e] + s.F[calm]/100 × news(c_told)[e]    for e ≠ calm
-                       M[calm] = s.F[calm]/100 × news(c_told)[calm]
+retelling by s:        M[e]    = s.F[e] + s.F[calm]/100 × told(c_told)[e]    for e ≠ calm
+                       M[calm] = s.F[calm]/100 × told(c_told)[calm]
 post readers and scrollers get the poster's M as it was when posted
 ```
 
 - Bold, novel claims stir surprise and fear; honest ones trust and joy. False news online inspires fear and surprise, true news trust and joy [25].
 - A teller passes on what they feel. Whatever share of them is calm, the story speaks for itself *(design)*. Because drift sharpens `c_told` ([#drift](#drift)), a story grows more startling as it spreads.
+- Once the company has broken a promise, people retell its news with an edge *(design)*. `sour` uses the current town `credibility` ([#shipping](#shipping)): 0 at 1.00, 0.10 at 0.80, 0.18 at 0.64, 0.35 at the floor 0.30. The company's own announcement is never sour.
 - `M` adds up to 100 whenever `s.F` does.
 
 ### Spreading
@@ -518,7 +550,7 @@ post readers and scrollers get the poster's M as it was when posted
 ```
 k_feel     = cred(l) × pers(s) × trust(l, s) × channel × repeat(l, s)    // k from #influence, without credibility
 arousal(M) = Σ w[e] × M[e] / 100
-a          = min(0.60, 0.40 × k_feel × arousal(M))
+a          = min(FeelCap, FeelRate × k_feel × arousal(M) × ire(l)^(M[anger]/100))
 l.F        = l.F + a × (M − l.F)
 ```
 
@@ -531,6 +563,8 @@ l.F        = l.F + a × (M − l.F)
 
 - Feelings pass from person to person [37], online as well as face to face [38].
 - High-arousal feelings (awe, anger, anxiety) get shared more and sadness less [39]. Anger spreads further than joy [40], and moral outrage further still [41]. So a hearing of pure rage moves feelings 2× as far as a calm one and pure sadness 0.5× *(design values)*.
+- `ire(l)^(M[anger]/100)` makes skeptics catch angry retellings faster and gullible ones slower, in proportion to how angry the hearing is *(design)*. A hearing with no anger is unaffected. Range: 0.6 (gullible, pure rage) to 1.5 (skeptic, pure rage).
+- Chatty and charismatic blobs spread anger further through rules that already exist: `pers(s)` sets how far each hearing moves, and `soc(b)` how often they act ([#actions](#actions)). No extra factor *(design)*.
 - Typical `a` (average blobs, trust 1, a calm hearing): 0.40. Cap 0.60 *(design)*.
 - A blend never overshoots: nobody catches more of a feeling than the hearing carries. Rage spreads but never snowballs by itself *(design)*. An earlier draft weighted each emotion separately and rescaled; anger then grew without limit, and honest runs ended all red.
 - Credibility is left out of `k_feel`: a broken promise makes blobs doubt the company, not each other *(design)*.
@@ -538,35 +572,88 @@ l.F        = l.F + a × (M − l.F)
 
 ### Shipping feelings
 
-At each ship, after the scores move ([#shipping](#shipping)), with the same `h`, `w` and `gap = delivered − h`:
+At each ship, after the scores move ([#shipping](#shipping)), with the same `h`, `w` and `gap = delivered − h`. `broken` here is the count **before** this ship adds to it:
 
 ```
-if gap >= 0: M = joy 70, trust 30
-else:        d = −gap;  M = anger 100 × d/(d + 20), sadness the rest
-b.F += w × min(0.60, 0.015 × |gap|) × (M − b.F)
+grudge = min(GrudgeCap, 1 + GrudgeStep × broken)
+
+if gap >= 0:
+    M    = joy 70, trust 30
+    rate = w × min(ShipFeelCap, ShipFeelRate × gap)
+else:
+    d    = −gap × ire(b) × grudge                   // effective let-down
+    M    = anger 100 × d/(d + AngerHalfGap), sadness the rest
+    rate = w × min(ShipFeelCap, ShipFeelRate × d)
+b.F += rate × (M − b.F)
 ```
 
-- Small let-downs disappoint, big ones enrage *(design)*: a gap of −10 is 33% anger, −20 is 50%, −45 is 69%.
-- Getting more than you heard brings joy and trust *(design)*.
-- 0.015 per point of gap, capped at 0.60 *(design)*. Blobs who never heard react at half weight, as with perception.
+- Small let-downs disappoint, big ones enrage *(design)*. For an average blob with no earlier broken promise: gap −10 is 33% anger, −20 is 50%, −45 is 69%.
+- Anger lands unevenly on purpose. Three things set it per blob: how far drift pushed what it heard (`h`), its credulity (`ire`), and whether it heard at all (`w`). Real outrage sits in a minority, not the whole town [13], [41] *(design)*.
+- Each broken promise sharpens the next let-down by 25%, up to 2× after 4 *(design)*. Betrayal by someone trusted produces lasting anger and a wish to retaliate [43]; anger that gets an audience is expressed more next time [44].
+- Getting more than you heard brings joy and trust *(design)*. `ire` and `grudge` do not scale good surprises.
+- Rate 0.008 per point, cap 0.80 *(design)*. Blobs who never heard react at half weight, as with perception.
+
+Worked values, gap −50, prior mix calm 50 / surprise 50, `broken` 0, `w` 1:
+
+| Blob | `d` | Anger in `M` | `rate` | `F` after | Shows |
+|---|---|---|---|---|---|
+| `gullible` | 30 | 60% | 0.24 | calm 38, surprise 38, anger 14, sadness 10 | grey or orange |
+| average | 50 | 71% | 0.40 | calm 30, surprise 30, anger 29, sadness 11 | grey or orange |
+| `skeptic` | 75 | 79% | 0.60 | calm 20, surprise 20, anger 47, sadness 13 | red |
+
+### Feelings change behaviour
+
+In [#actions](#actions), `pActive` gains an anger term:
+
+```
+pActive = clamp(soc(b) + 0.40 × b.interest/100 + 0.20 × |b.perception − 50|/50
+                + AngerActBoost × b.F[anger]/100, 0, 0.90)
+```
+
+- Strong emotion makes people talk about it: most emotional episodes are shared with others [45]. High-arousal content, anger included, is shared more [39].
+- 0.30 extra at anger 100, 0.15 at anger 50 *(design)*. The 0.90 cap still holds.
+- Read `F` at the moment `act(b)` runs, so anger caught earlier in the round counts *(design)*.
+- A blob with `heard == none` still cannot talk or post. Anger raises how often it acts, not whether it can.
+- Only anger counts *(design)*. Surprise and fear are also high-arousal [39], but leaving them out keeps hype from feeding itself before a ship.
 
 ### Calming down
 
-- Every round, after all actions: `F += 0.10 × (calm 100 − F)` *(design)*. Feelings fade back to calm with a half-life of about 6.6 rounds, so each story's mood mostly fades by the next.
+Every round, after all actions:
+
+```
+for e ≠ calm:  r = AngerCalmRate if e == anger else CalmRate
+               F[e] −= r × F[e]
+F[calm] = 100 − Σ F[e≠calm]
+```
+
+- Other feelings fade with a half-life of about 6.6 rounds; anger with about 17 *(design)*.
+- Emotions that are ruminated on, about events that matter, last longest [46]. A betrayal is that kind of event. [46] does not give anger its own rate, so 0.04 is *(design)*.
+- The mix always adds up to 100, and with nothing new every feeling decays to calm.
+
+### Never snowballs
+
+- Every change to `F` is a blend toward a mix that adds up to 100, at a rate below 1. No share can pass 100 or go below 0.
+- `grudge` is capped at 2.0 and `pActive` at 0.90.
+- Anger can rise only from a let-down at a ship or from hearing someone angry. With no new let-downs, anger in the town falls every round once the angry blobs' hearings run out, because each hearing blends toward the teller's own anger and the teller is fading.
+- `sour` is at most 0.35, so a retelling by a calm teller is at most 35% anger.
 
 ### Check
 
-Go engine, seeds 1–5, stub brain. Blobs by the colour they show (biggest share), mean of 5 seeds:
+Targets for the Go engineer. These are design checks, not calibration; they have not been measured on this version. Measure with the Go engine, seeds 1–10, stub brain, and report the mean of the 10 seeds.
 
-| Strategy (all 5 stories) | Round 4 | Round 9 (after the first ship) | Round 18 (after the second) |
-|---|---|---|---|
-| Honest | 83 calm, 17 trust | 66 calm, 31 trust, 2 surprise | 60 calm, 40 surprise |
-| Bold | 42 calm, 58 surprise | 96 anger, 3 surprise, 1 calm | 100 anger |
+| Strategy (all 5 stories) | Check | Target |
+|---|---|---|
+| Bold | blobs showing red, rounds 9–14 (after the first ship) | 15–30 of 100 in each round |
+| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 |
+| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 |
+| Bold | top blob anger, round 10 | ≥ 50% |
+| Bold | town average anger at round 19 > at round 9 | true (grudge) |
+| Bold | skeptics' average anger ÷ gullible blobs' average anger, round 10 | ≥ 2.0 |
+| Bold | average `pActive` of blobs with anger ≥ 40 minus town average, rounds 9–14 | ≥ 0.10 |
+| Honest | blobs showing red, any round | ≤ 5 of 100 |
+| Any | every share in 0–100, mix adds up to 100 (±0.01), every round | always |
 
-- Town average anger at round 9: honest 6%, bold 35%.
-- Honest stories warm the town (trust), bold ones excite it (surprise) and then turn it red at the ship.
-- Later honest stories (claims 60–70) read as surprise, because they are big claims too.
-- `TestBrokenPromisesSpreadRage` checks bold against honest on seeds 1–10. These are design checks, not calibration.
+- `TestBrokenPromisesSpreadRage` should be extended to cover these. If a target fails, tune `ShipFeelRate`, `ire` and `AngerCalmRate` first, then report the new values here with the seeds.
 
 ## Claim scale
 
