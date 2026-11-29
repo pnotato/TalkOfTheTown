@@ -76,7 +76,11 @@ func goldenBytes(t *testing.T) []byte {
 	list("moments", len(l.Moments), func(i int) any { return l.Moments[i] })
 	b.WriteString(",\n\"next\":")
 	enc(l.Next)
-	b.WriteString("}\n")
+	b.WriteString(",\n\"stats\":{")
+	list("moments", len(l.Stats.Moments), func(i int) any { return l.Stats.Moments[i] })
+	b.WriteString(",\n")
+	list("rounds", len(l.Stats.Rounds), func(i int) any { return l.Stats.Rounds[i] })
+	b.WriteString("}}\n")
 	// Guard the hand-rolled layout: it must decode to exactly the RunLog.
 	var back RunLog
 	if err := json.Unmarshal(b.Bytes(), &back); err != nil {
@@ -183,6 +187,9 @@ func firstDiff(g, w RunLog) string {
 			return fmt.Sprintf("moments[%d]: got %+v, want %+v", i, g.Moments[i], w.Moments[i])
 		}
 	}
+	if !reflect.DeepEqual(g.Stats, w.Stats) {
+		return "stats differ"
+	}
 	if !reflect.DeepEqual(g, w) {
 		return "moments or next differ"
 	}
@@ -218,6 +225,7 @@ func TestInvariants(t *testing.T) {
 				l := mustRun(t, seed, choices)
 				checkRunLog(t, l, choices)
 				checkTelemetry(t, l)
+				checkStats(t, l)
 				a, _ := json.Marshal(l)
 				b, _ := json.Marshal(mustRun(t, seed, choices))
 				if !bytes.Equal(a, b) {
@@ -487,7 +495,10 @@ func checkPrefixes(t *testing.T, seed uint64, choices []string, full RunLog) {
 			Map   WalkMap
 			Start []int
 		}{full.Map, full.Start})
-		if !bytes.Equal(pr, fr) || !bytes.Equal(pm, fm) || !bytes.Equal(pt, ft) || !bytes.Equal(pw, fw) {
+		// A story's stats depend only on its own rounds, so they are a prefix too.
+		ps, _ := json.Marshal(p.Stats)
+		fs, _ := json.Marshal(Stats{Moments: full.Stats.Moments[:n], Rounds: full.Stats.Rounds[:10*n]})
+		if !bytes.Equal(pr, fr) || !bytes.Equal(pm, fm) || !bytes.Equal(pt, ft) || !bytes.Equal(pw, fw) || !bytes.Equal(ps, fs) {
 			t.Fatalf("%d choices: not a prefix of the full run", n)
 		}
 	}
