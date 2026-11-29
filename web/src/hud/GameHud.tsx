@@ -15,16 +15,23 @@ import { useBlobSelection } from "../inspector/BlobSelection.tsx";
 import { stepSelection } from "../inspector/inspectorModel.ts";
 import { feedAt, headlineAt } from "./feed.ts";
 import FeedView from "./FeedView.tsx";
-import { BrandMark, CloseIcon, FeedIcon, MegaphoneIcon, PeopleIcon } from "./icons.tsx";
+import Dashboard from "./Dashboard.tsx";
+import { BrandMark, ChartIcon, CloseIcon, FeedIcon, MegaphoneIcon, PeopleIcon } from "./icons.tsx";
 import PeopleView from "./PeopleView.tsx";
 import SettingsMenu, { type Connection } from "./SettingsMenu.tsx";
 import type { MapName } from "./settings.ts";
 import Transport from "./Transport.tsx";
 import "./hud.css";
 
-type View = "feed" | "people";
+type View = "feed" | "people" | "stats";
 
-const VIEW_TITLE: Record<View, string> = { feed: "Feed", people: "People" };
+const VIEW_TITLE: Record<View, string> = { feed: "Feed", people: "People", stats: "Analytics" };
+
+const VIEW_ICON: Record<View, () => ReactNode> = {
+  feed: FeedIcon,
+  people: PeopleIcon,
+  stats: ChartIcon,
+};
 
 // Where Space must keep its own meaning instead of playing or pausing.
 const INTERACTIVE = "button, a, input, textarea, select, summary, [contenteditable], [role=button]";
@@ -75,8 +82,10 @@ function SidePanel({
  * - top left: who you are (the game, the SIMULATED label, the company), and under it the selected
  *   blob's card;
  * - top centre: the story the town is passing round (pressing it opens the feed);
- * - top right: Feed, People and Settings;
+ * - top right: Feed, People, Analytics and Settings;
  * - right: one drawer, holding either the feed or the people directory;
+ * - centre: Analytics opens wide instead, over the town but under the top bar and above playback,
+ *   so its charts follow the replay as it plays;
  * - bottom centre: playback, whose track charts the town's scores as the run plays.
  *
  * Escape closes the innermost thing first (the settings popover closes itself, then the drawer
@@ -124,7 +133,13 @@ export default function GameHud({
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const tools = { feed: useRef<HTMLButtonElement>(null), people: useRef<HTMLButtonElement>(null) };
+  const tools = {
+    feed: useRef<HTMLButtonElement>(null),
+    people: useRef<HTMLButtonElement>(null),
+    stats: useRef<HTMLButtonElement>(null),
+  };
+  // Analytics is wide: it covers where the card and the headline sit, so they wait behind it.
+  const wide = view === "stats";
   // Set when the drawer was opened from the keyboard, so its title takes focus once it appears.
   const panelTakesFocus = useRef(false);
 
@@ -191,7 +206,7 @@ export default function GameHud({
         // A search box with text clears itself first.
         if (target instanceof HTMLInputElement && target.type === "search" && target.value) return;
         if (view && panel.current?.contains(document.activeElement)) closePanel();
-        else if (selectedId !== null) closeCard();
+        else if (selectedId !== null && !wide) closeCard();
         else if (view) closePanel();
         else return;
         event.preventDefault();
@@ -213,7 +228,7 @@ export default function GameHud({
       : `What ${run?.company ?? "the company"} has said and shipped, and what the town posts`;
 
   return (
-    <div className="hud" data-panel={view ? "open" : "closed"}>
+    <div className="hud" data-panel={wide ? "wide" : view ? "open" : "closed"}>
       <div className="hud-top">
         <div className="hud-brand hud-glass">
           <BrandMark />
@@ -229,22 +244,25 @@ export default function GameHud({
         </div>
 
         <nav className="hud-toolbar hud-glass" aria-label="Panels">
-          {(["feed", "people"] as const).map((v) => (
-            <button
-              key={v}
-              ref={tools[v]}
-              type="button"
-              className="hud-tool"
-              aria-pressed={view === v}
-              aria-controls={view === v ? panelId : undefined}
-              aria-label={v === "feed" && unread ? "Feed, new announcement" : VIEW_TITLE[v]}
-              data-tip={VIEW_TITLE[v]}
-              onClick={(event) => toggleView(v, event)}
-            >
-              {v === "feed" ? <FeedIcon /> : <PeopleIcon />}
-              {v === "feed" && unread && <span className="hud-badge" aria-hidden />}
-            </button>
-          ))}
+          {(["feed", "people", "stats"] as const).map((v) => {
+            const Glyph = VIEW_ICON[v];
+            return (
+              <button
+                key={v}
+                ref={tools[v]}
+                type="button"
+                className="hud-tool"
+                aria-pressed={view === v}
+                aria-controls={view === v ? panelId : undefined}
+                aria-label={v === "feed" && unread ? "Feed, new announcement" : VIEW_TITLE[v]}
+                data-tip={VIEW_TITLE[v]}
+                onClick={(event) => toggleView(v, event)}
+              >
+                <Glyph />
+                {v === "feed" && unread && <span className="hud-badge" aria-hidden />}
+              </button>
+            );
+          })}
           <SettingsMenu
             map={map}
             onMap={onMap}
@@ -260,7 +278,7 @@ export default function GameHud({
 
       {/* The story everyone is passing round. It hides while the feed, which leads with it, is open. */}
       <div className="hud-headline-slot" aria-live="polite">
-        {headline && view !== "feed" && (
+        {headline && view !== "feed" && !wide && (
           <button
             key={headline.id}
             type="button"
@@ -280,7 +298,7 @@ export default function GameHud({
         )}
       </div>
 
-      {profile ? (
+      {wide ? null : profile ? (
         <div ref={card} className="hud-card">
           <BlobCard profile={profile} onClose={closeCard} onStep={step} />
         </div>
@@ -296,7 +314,22 @@ export default function GameHud({
         )
       )}
 
-      {view && (
+      {wide && (
+        <div ref={panel} className="hud-dashboard-slot">
+          <Dashboard
+            id={panelId}
+            run={run}
+            error={error}
+            round={round}
+            ended={ended}
+            heading={panelHeading}
+            onClose={closePanel}
+            onRetry={onRetry}
+          />
+        </div>
+      )}
+
+      {view && !wide && (
         <div ref={panel} className="hud-panel-slot">
           <SidePanel
             id={panelId}
@@ -322,13 +355,14 @@ export default function GameHud({
         />
       </div>
 
-      {!run && !error && (
+      {/* Analytics shows its own loading and error states. */}
+      {!run && !error && !wide && (
         <p role="status" className="hud-notice hud-glass">
           <span className="notice-spinner" aria-hidden />
           Simulating the town…
         </p>
       )}
-      {error && (
+      {error && !wide && (
         <div role="alert" className="hud-notice hud-glass">
           <span>{error}</span>
           <button type="button" className="hud-button hud-button-strong" onClick={onRetry}>
