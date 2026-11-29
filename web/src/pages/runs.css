@@ -1,118 +1,961 @@
+/*
+ * The archive of saved runs. It is a page, not a stage, so it scrolls; but it is drawn from the
+ * same tokens as the HUD, so every theme dresses it: glass cards over the theme's own surface,
+ * the masthead's brand, the score colours and the signature play colour.
+ */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .runs-page {
+  position: relative;
   box-sizing: border-box;
   height: 100%;
   overflow-y: auto;
-  padding: 48px 16px;
-  background: var(--surface);
+  background: var(--grain), var(--surface);
+  scrollbar-gutter: stable;
 }
 
-.runs-panel {
-  max-width: 720px;
+/* Three soft blobs of the theme's colours drift behind the glass, so it has something to frost. */
+.runs-backdrop {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.runs-backdrop span {
+  position: absolute;
+  width: 46vmax;
+  height: 46vmax;
+  border-radius: 46% 54% 52% 48% / 55% 45% 55% 45%;
+  opacity: 0.26;
+  filter: blur(70px);
+  animation: runs-drift 26s ease-in-out infinite alternate;
+}
+
+.runs-backdrop span:nth-child(1) {
+  top: -18vmax;
+  left: -12vmax;
+  background: var(--accent);
+}
+
+.runs-backdrop span:nth-child(2) {
+  top: 10vmax;
+  right: -18vmax;
+  background: var(--perception);
+  animation-duration: 32s;
+  animation-direction: alternate-reverse;
+}
+
+.runs-backdrop span:nth-child(3) {
+  bottom: -24vmax;
+  left: 22vmax;
+  background: var(--interest);
+  animation-duration: 38s;
+}
+
+[data-theme="midnight"] .runs-backdrop span {
+  opacity: 0.32;
+}
+
+/* Tabloid is newsprint: no glow, just a fine rule grid like a layout sheet. */
+[data-theme="tabloid"] .runs-backdrop span {
+  display: none;
+}
+
+[data-theme="tabloid"] .runs-backdrop {
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.45;
+}
+
+@keyframes runs-drift {
+  to {
+    transform: translate(6vmax, 4vmax) rotate(24deg) scale(1.08);
+  }
+}
+
+.runs-inner {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 20px;
+  padding: var(--gutter) var(--gutter) 72px;
 }
 
-.runs-head {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  margin-bottom: 16px;
+/* The masthead: the game's brand, then the page's own title, set big like a front page. */
+
+.runs-masthead-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.runs-head h1 {
+.runs-home {
   display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  border-radius: var(--pill);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 160ms ease;
+}
+
+.runs-home:hover {
+  transform: translateX(-2px);
+}
+
+.runs-home .hud-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.runs-title {
+  margin: clamp(28px, 6vh, 56px) 0 20px;
+}
+
+.runs-title h1 {
+  margin: 0;
+  font-size: clamp(44px, 8vw, 88px);
+  line-height: 0.92;
+}
+
+/* "The", small and italic like "of the" in the brand. */
+.runs-title h1 em {
+  display: block;
+  margin-bottom: 0.08em;
+  color: var(--accent-strong);
+  font-size: 0.42em;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.runs-lede {
+  max-width: 52ch;
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.runs-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+.runs-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 118px;
+  padding: 4px 16px 6px 14px;
+  border-left: 3px solid var(--line);
+}
+
+.runs-stats > [data-kind="perception"] {
+  border-color: var(--perception);
+}
+
+.runs-stats > [data-kind="interest"] {
+  border-color: var(--interest);
+}
+
+.runs-stats dt,
+.run-score dt,
+.run-card-top {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.runs-stats dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-stretch);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* The view: which map and what order, as glass segmented controls; then the key to the marks. */
+
+.runs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin: 6px 0 0;
-  color: var(--ink);
-  font-size: 28px;
+  margin: 28px 0 18px;
 }
 
-.runs-head h1 .brand-mark {
-  width: 30px;
-  height: 30px;
+.runs-toolbar .segmented {
+  border-radius: var(--radius-m);
+  background: var(--grain), var(--glow), var(--glass-strong);
+  box-shadow:
+    0 0 0 var(--edge-width) var(--edge),
+    inset 0 1px 0 var(--rim);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
 }
 
-.runs-head p,
-.runs-note {
-  margin: 0;
+.runs-toolbar .segmented button {
+  min-height: 32px;
+  border-radius: calc(var(--radius-m) - 4px);
+}
+
+.runs-toolbar .segmented button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.runs-count {
+  margin-left: 2px;
   color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
-.runs-list {
-  display: grid;
+.runs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  list-style: none;
+}
+
+.runs-legend li {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+}
+
+/* The cards. */
+
+.runs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.run-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas:
-    "when meta arrow"
-    "choices choices arrow";
-  gap: 6px 12px;
-  align-items: center;
+.runs-grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+/* On a wide screen the lead card takes two columns and lays its chart out beside the rest. */
+@media (min-width: 1040px) {
+  .runs-grid > li:has(> [data-lead]) {
+    grid-column: span 2;
+  }
+}
+
+.run-card {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+  animation: run-rise 560ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.3, 1),
+    box-shadow 220ms ease;
+}
+
+.run-card:hover,
+.run-card:focus-within {
+  transform: translateY(-4px);
+  box-shadow:
+    0 0 0 var(--edge-width) var(--edge),
+    inset 0 1px 0 var(--rim),
+    var(--shadow-float),
+    0 28px 48px -28px var(--play-glow);
+}
+
+[data-theme="tabloid"] .run-card:hover,
+[data-theme="tabloid"] .run-card:focus-within {
+  transform: translate(-2px, -2px);
+  box-shadow:
+    0 0 0 var(--edge-width) var(--edge),
+    6px 6px 0 #121212;
+}
+
+@keyframes run-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+.run-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.run-card-top time {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.run-card-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.run-lead {
+  padding: 3px 9px;
+  border-radius: var(--pill);
+  background: var(--play);
+  color: var(--on-play);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  box-shadow: var(--play-ring);
+}
+
+.run-card-title h2 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.08;
+}
+
+.run-opening {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-opening q {
+  color: var(--ink-soft);
+  font-family: var(--font-display);
+  font-style: italic;
+}
+
+/* The pulse: two lines over faint quarter rules, revealed left to right like the replay plays. */
+
+.run-chart {
+  margin: 0;
+}
+
+.run-chart-plot {
+  position: relative;
+  height: 96px;
+  margin-right: 22px;
+  border-radius: var(--radius-s);
+  background:
+    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%), var(--fill);
+}
+
+.run-chart-plot svg {
+  display: block;
   width: 100%;
-  padding: 12px 14px;
-  border: 0;
+  height: 100%;
+  overflow: visible;
+  animation: run-draw 1100ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 220ms);
+}
+
+@keyframes run-draw {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+
+.run-line {
+  fill: none;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.run-line-perception {
+  stroke: var(--perception);
+}
+
+.run-line-interest {
+  stroke: var(--interest);
+}
+
+.run-moment-line {
+  stroke: var(--ink);
+  stroke-dasharray: 2 3;
+  stroke-opacity: 0.22;
+  vector-effect: non-scaling-stroke;
+}
+
+.run-chart-domain {
+  position: absolute;
+  top: -5px;
+  right: -22px;
+  bottom: -5px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/*
+ * The announcements under the chart: a dot at the round each was made, coloured by how far the
+ * claim ran ahead of what shipped, and the tone the player picked. A label leans in from the
+ * edges in proportion to where it sits, so the first and last stay inside the card.
+ */
+.run-ticks {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  margin: 0 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-tick {
+  position: absolute;
+  top: 0;
+  width: 0;
+}
+
+.run-tick-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--spin);
+}
+
+.run-tick .run-tick-dot {
+  margin-top: -5px;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.run-tick-tone {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(calc(var(--share, 0) * -100%));
+}
+
+[data-spin="under"] {
+  --spin: transparent;
+}
+
+[data-spin="straight"] {
+  --spin: var(--good);
+}
+
+[data-spin="polished"] {
+  --spin: color-mix(in srgb, var(--bad) 50%, var(--surface));
+}
+
+[data-spin="hyped"] {
+  --spin: var(--bad);
+}
+
+/* Under-claimed: an open ring in the honest colour. */
+.run-tick[data-spin="under"] .run-tick-dot {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    inset 0 0 0 2.5px var(--good);
+}
+
+.runs-legend [data-spin="under"] {
+  box-shadow: inset 0 0 0 2.5px var(--good);
+}
+
+/* A broken promise: the dot wears a ring in the warning colour, and its tone is struck through. */
+.run-tick[data-broken] .run-tick-dot {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--bad);
+}
+
+.runs-legend [data-broken] {
+  width: 7px;
+  height: 7px;
+  margin: 0 1.5px;
+  box-shadow: 0 0 0 2px var(--bad);
+}
+
+.run-tick[data-broken] .run-tick-tone {
+  color: color-mix(in srgb, var(--bad) var(--deep), var(--deep-base));
+}
+
+/* The final scores. */
+
+.run-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+}
+
+.run-score {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 11px;
   border-radius: var(--radius-s);
   background: var(--fill);
+}
+
+.run-score dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.run-score-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--perception);
+}
+
+.run-score[data-kind="interest"] .run-score-dot {
+  background: var(--interest);
+}
+
+.run-score dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+}
+
+.run-score-value {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-stretch);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+}
+
+.run-score-moved {
+  padding: 2px 7px;
+  border-radius: var(--pill);
+  background: var(--fill);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-score-moved[data-dir="1"] {
+  background: color-mix(in srgb, var(--good) var(--tint), transparent);
+  color: color-mix(in srgb, var(--good) var(--deep), var(--deep-base));
+}
+
+.run-score-moved[data-dir="-1"] {
+  background: color-mix(in srgb, var(--bad) var(--tint), transparent);
+  color: color-mix(in srgb, var(--bad) var(--deep), var(--deep-base));
+}
+
+.run-score-words {
+  flex-basis: 100%;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The town's mood at the end, in the blob card's split bar. */
+
+.run-mood {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.run-mood p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.run-mood strong {
   color: var(--ink);
+  font-weight: 650;
+}
+
+.run-mood-next {
+  color: var(--muted);
+}
+
+/* The foot: whether every promise held, and Replay in the theme's play colour. */
+
+.run-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.run-broken {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.run-broken[data-broken] {
+  color: color-mix(in srgb, var(--bad) var(--deep), var(--deep-base));
+}
+
+.run-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: var(--pill);
+  background: var(--play);
+  color: var(--on-play);
   font: inherit;
-  text-align: left;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    var(--play-ring),
+    0 8px 18px -8px var(--play-glow);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.run-open .hud-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.run-open:hover,
+.run-card:hover .run-open {
+  box-shadow:
+    var(--play-ring),
+    0 10px 26px -6px var(--play-glow);
+}
+
+/* Lone buttons grow on hover; a card's must not transform, or its stretched hit area would
+   shrink to the button. */
+.run-open:not(.run-card .run-open):hover {
+  transform: scale(1.04);
+}
+
+/* The whole card opens the replay: the button's hit area stretches over it. */
+.run-card .run-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   cursor: pointer;
 }
 
-.run-row:hover {
-  background: var(--fill-strong);
-}
-
-.run-row:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.run-when {
-  grid-area: when;
-  font-weight: 600;
-}
-
-.run-meta {
-  grid-area: meta;
-  color: var(--muted);
-}
-
-.run-choices {
+.run-card-body {
   display: flex;
-  flex-wrap: wrap;
-  grid-area: choices;
-  gap: 4px;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.run-chip {
-  padding: 2px 8px;
-  border-radius: var(--pill);
-  background: var(--raised);
+/* A wide card (the lead, on a wide screen) sets its chart beside the title and scores. */
+@container (min-width: 640px) {
+  .run-card-body {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "title chart"
+      "scores chart"
+      "mood chart";
+    gap: 16px 28px;
+  }
+
+  .run-card-title {
+    grid-area: title;
+  }
+
+  .run-card-title h2 {
+    font-size: 34px;
+  }
+
+  .run-chart {
+    display: flex;
+    flex-direction: column;
+    grid-area: chart;
+  }
+
+  .run-chart-plot {
+    flex: 1;
+    min-height: 170px;
+  }
+
+  .run-scores {
+    grid-area: scores;
+  }
+
+  .run-mood {
+    grid-area: mood;
+    align-self: end;
+  }
+}
+
+/* Loading: cards of glass with a shimmer passing over them. */
+.run-skeleton {
+  min-height: 440px;
+  overflow: hidden;
+}
+
+.run-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--rim) 70%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 250% 100%;
+  animation: run-shimmer 1.4s linear infinite;
+}
+
+@keyframes run-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* Empty, or out of reach: one card, centred, with the brand's smiling shape. */
+.runs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 520px;
+  margin: 32px auto 0;
+  padding: 40px 28px 32px;
+  text-align: center;
+  animation: run-rise 560ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.runs-empty .brand-mark {
+  width: 64px;
+  height: 64px;
+  animation: runs-bob 3.2s ease-in-out infinite;
+}
+
+.runs-empty h2 {
+  margin: 4px 0 0;
+  font-size: 28px;
+}
+
+.runs-empty p {
+  max-width: 40ch;
+  margin: 0 0 8px;
   color: var(--ink-soft);
-  font-size: 12px;
+  line-height: 1.5;
 }
 
-.run-row .hud-icon {
-  grid-area: arrow;
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
+.runs-empty code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill);
+  font-size: 0.92em;
 }
 
+@keyframes runs-bob {
+  50% {
+    transform: translateY(-6px) rotate(-4deg);
+  }
+}
+
+/* In a replay: the way back to the archive, and which run this is, bottom left. */
 .runs-back {
   position: absolute;
   bottom: var(--gutter);
   left: var(--gutter);
   z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 2 * var(--gutter));
+  padding: 5px 14px 5px 5px;
+  border-radius: var(--pill);
+}
+
+.runs-back button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px 0 10px;
   border: 0;
+  border-radius: var(--pill);
+  background: var(--solid);
+  color: var(--on-solid);
   font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.runs-back button:hover {
+  background: color-mix(in srgb, var(--solid) 84%, var(--accent));
+}
+
+.runs-back .hud-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.runs-back-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Below this the playback bar reaches the left edge, so the way back sits above it. */
+@media (max-width: 1100px) {
+  .runs-back {
+    bottom: calc(var(--gutter) + 82px);
+  }
+}
+
+@media (max-width: 640px) {
+  .runs-masthead-row .hud-brand {
+    min-width: 0;
+  }
+
+  .runs-home {
+    padding: 0 12px;
+  }
+
+  .runs-home-label {
+    display: none;
+  }
+
+  .runs-legend {
+    margin-left: 0;
+  }
+
+  .runs-stats {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .runs-stats > div {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 0 4px 10px;
+  }
+
+  .runs-stats dt {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .runs-stats dd {
+    font-size: 26px;
+  }
+
+  .runs-back-meta {
+    display: none;
+  }
+
+  .runs-back {
+    padding-right: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .runs-backdrop span,
+  .run-card,
+  .run-chart-plot svg,
+  .run-skeleton::after,
+  .runs-empty,
+  .runs-empty .brand-mark {
+    animation: none;
+  }
+
+  .run-card,
+  .run-open,
+  .runs-home {
+    transition: none;
+  }
+
+  .run-card:hover,
+  .run-card:focus-within,
+  .run-open:not(.run-card .run-open):hover,
+  .runs-home:hover {
+    transform: none;
+  }
 }

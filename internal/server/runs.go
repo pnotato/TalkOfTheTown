@@ -1,13 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"talkofthetown/internal/sim"
@@ -70,9 +74,9 @@ func runFileName(mapName string, l sim.RunLog) string {
 }
 
 // WriteSampleRun plays SampleSeed with the first option of every moment, narrates
-// it with the stub voice, and writes it to dir with WriteRun, so a dev server always
-// has a log to open. The bytes are what POST /api/run returns for the same request
-// with the stub voice.
+// it with the stub voice, and writes it to dir with WriteRun (unless the same bytes
+// are already there), so a dev server always has a log to open. The bytes are what
+// POST /api/run returns for the same request with the stub voice.
 func WriteSampleRun(dir string, brain sim.Brain) (string, error) {
 	a, err := content.LoadAnnouncements()
 	if err != nil {
@@ -96,74 +100,118 @@ func WriteSampleRun(dir string, brain sim.Brain) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Leave an identical sample alone, so a restart doesn't make it the newest saved run.
+	path := filepath.Join(dir, runFileName(sim.MapCity, l))
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, body) {
+		return path, nil
+	}
 	return WriteRun(dir, sim.MapCity, l, body)
 }
 
-// RunSummary describes one saved run, read from its file name.
-type RunSummary struct {
-	File     string    `json:"file"`
-	Map      string    `json:"map"`
-	Seed     uint64    `json:"seed"`
-	Choices  []string  `json:"choices"`
-	Modified time.Time `json:"modified"`
+// SavedRun is one run in the runs dir: its file, its map and when it was saved, and a digest of
+// what happened in it.
+type SavedRun struct {
+	File     string        `json:"file"`
+	Map      string        `json:"map"`
+	Modified time.Time     `json:"modified"`
+	Digest   sim.RunDigest `json:"digest"`
 }
 
-// parseRunFileName reverses runFileName; ok is false for any other file.
-func parseRunFileName(file string) (s RunSummary, ok bool) {
+// parseRunFileName reverses runFileName as far as the map and seed; ok is false for any other
+// file.
+func parseRunFileName(file string) (mapName string, seed uint64, ok bool) {
 	stem, found := strings.CutSuffix(file, ".json")
 	if !found {
-		return s, false
+		return "", 0, false
 	}
-	s.File, s.Map = file, sim.MapCity
+	mapName = sim.MapCity
 	for _, m := range []string{sim.MapTown, sim.MapHarbour} {
 		if rest, cut := strings.CutPrefix(stem, m+"_"); cut {
-			s.Map, stem = m, rest
+			mapName, stem = m, rest
 		}
 	}
-	parts := strings.Split(stem, "_")
-	seed, found := strings.CutPrefix(parts[0], "seed-")
+	first, _, _ := strings.Cut(stem, "_")
+	digits, found := strings.CutPrefix(first, "seed-")
 	if !found {
-		return s, false
+		return "", 0, false
 	}
-	n, err := strconv.ParseUint(seed, 10, 64)
-	if err != nil {
-		return s, false
-	}
-	s.Seed, s.Choices = n, parts[1:]
-	return s, true
+	seed, err := strconv.ParseUint(digits, 10, 64)
+	return mapName, seed, err == nil
 }
 
-// ListRuns returns the runs saved in dir, newest first. A missing or unset dir has none.
-func ListRuns(dir string) ([]RunSummary, error) {
-	out := []RunSummary{}
-	if dir == "" {
+// runIndex lists the runs saved in dir. Reading a log for its digest is the slow part (a log is
+// about half a megabyte), so each digest is kept until its file changes or goes.
+type runIndex struct {
+	dir     string
+	mu      sync.Mutex
+	digests map[string]cachedDigest // by file name
+}
+
+type cachedDigest struct {
+	modified time.Time
+	size     int64
+	digest   sim.RunDigest
+}
+
+// List returns the saved runs, newest first. A missing or unset dir has none; a file that
+// doesn't decode as a run is left out.
+func (x *runIndex) List() ([]SavedRun, error) {
+	out := []SavedRun{}
+	if x.dir == "" {
 		return out, nil
 	}
-	es, err := os.ReadDir(dir)
+	es, err := os.ReadDir(x.dir)
 	if os.IsNotExist(err) {
 		return out, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	kept := map[string]cachedDigest{}
 	for _, e := range es {
-		s, ok := parseRunFileName(e.Name())
+		mapName, _, ok := parseRunFileName(e.Name())
 		if !ok || !e.Type().IsRegular() {
 			continue
 		}
-		if info, err := e.Info(); err == nil {
-			s.Modified = info.ModTime()
+		info, err := e.Info()
+		if err != nil {
+			continue
 		}
-		out = append(out, s)
+		c, hit := x.digests[e.Name()]
+		if !hit || !c.modified.Equal(info.ModTime()) || c.size != info.Size() {
+			d, err := x.digest(e.Name())
+			if err != nil {
+				log.Printf("run log %s skipped: %v", e.Name(), err)
+				continue
+			}
+			c = cachedDigest{info.ModTime(), info.Size(), d}
+		}
+		kept[e.Name()] = c
+		out = append(out, SavedRun{File: e.Name(), Map: mapName, Modified: c.modified, Digest: c.digest})
 	}
-	slices.SortFunc(out, func(a, b RunSummary) int { return b.Modified.Compare(a.Modified) })
+	x.digests = kept
+	slices.SortFunc(out, func(a, b SavedRun) int { return b.Modified.Compare(a.Modified) })
 	return out, nil
 }
 
+func (x *runIndex) digest(file string) (sim.RunDigest, error) {
+	body, err := ReadRun(x.dir, file)
+	if err != nil {
+		return sim.RunDigest{}, err
+	}
+	var l sim.RunLog
+	if err := json.Unmarshal(body, &l); err != nil {
+		return sim.RunDigest{}, err
+	}
+	return sim.DigestOf(l), nil
+}
+
 // ReadRun returns the bytes of the saved run named file in dir. Only names
-// ListRuns would list are read, and os.ReadFile on a root keeps them inside dir.
+// runIndex would list are read, and os.ReadFile on a root keeps them inside dir.
 func ReadRun(dir, file string) ([]byte, error) {
-	if _, ok := parseRunFileName(file); !ok || dir == "" {
+	if _, _, ok := parseRunFileName(file); !ok || dir == "" {
 		return nil, os.ErrNotExist
 	}
 	root, err := os.OpenRoot(dir)

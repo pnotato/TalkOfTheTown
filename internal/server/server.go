@@ -59,13 +59,14 @@ func New(cfg Config, brain sim.Brain, newVoice func() sim.Voice, static http.Han
 	})
 	mux.HandleFunc("GET /api/town", handleTown)
 	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) { handleRun(w, r, cfg, brain, newVoice()) })
+	runs := &runIndex{dir: cfg.RunsDir}
 	mux.HandleFunc("GET /api/runs", func(w http.ResponseWriter, r *http.Request) {
-		runs, err := ListRuns(cfg.RunsDir)
+		list, err := runs.List()
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not list runs")
 			return
 		}
-		writeJSON(w, http.StatusOK, runs)
+		writeJSON(w, http.StatusOK, list)
 	})
 	mux.HandleFunc("GET /api/runs/{file}", func(w http.ResponseWriter, r *http.Request) {
 		body, err := ReadRun(cfg.RunsDir, r.PathValue("file"))
