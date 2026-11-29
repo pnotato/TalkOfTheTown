@@ -52,7 +52,7 @@ function capitalise(text: string) {
 /**
  * The town split by `split`, in a fixed order so a cohort keeps its colour whatever its size.
  * Age and shape split the town into disjoint groups. A trait category lists each of its tags, then
- * "no tag" for blobs with none of them (average on that axis). The special tags can overlap, so a
+ * "no tag" for blobs with none of them (average on that axis; "no special role" for the special tags). The special tags can overlap, so a
  * blob may sit in more than one of those groups.
  */
 export function cohorts(blobs: CohortRun["town"]["blobs"], split: Split): Cohort[] {
@@ -79,7 +79,8 @@ export function cohorts(blobs: CohortRun["town"]["blobs"], split: Split): Cohort
     members: where((b) => b.traits.includes(tag)),
   }));
   const none = where((b) => !tags.some((t) => b.traits.includes(t)));
-  return [...tagged, { id: "none", label: "No tag", members: none }];
+  const label = split === "special" ? "No special role" : "No tag";
+  return [...tagged, { id: "none", label, members: none }];
 }
 
 function mean(values: readonly number[]) {

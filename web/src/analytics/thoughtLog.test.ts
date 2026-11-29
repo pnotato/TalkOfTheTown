@@ -1,8 +1,17 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import type { Round, RunEvent } from "../generated/types.ts";
-import { factorChips, hasThoughtData, signed, thoughtsFor } from "./thoughtLog.ts";
+import type { Round, RunEvent, RunLog } from "../generated/types.ts";
+import {
+  factorChips,
+  factorsAt,
+  hasThoughtData,
+  MAX_FACTOR_CHIPS,
+  signed,
+  type ThoughtFactors,
+  thoughtsFor,
+} from "./thoughtLog.ts";
 
 function event(overrides: Partial<RunEvent>): RunEvent {
   return {
@@ -133,19 +142,152 @@ describe("hasThoughtData", () => {
   });
 });
 
+const PLAIN: ThoughtFactors = { trust: 1, cred: 1, pers: 1, channel: 1, repeat: 1, capped: false };
+
 describe("factorChips", () => {
-  test("shows nothing when the log has no factors", () => {
+  test("shows nothing when the log has no factors, or none mattered", () => {
     assert.deepEqual(factorChips(undefined), []);
-    assert.deepEqual(factorChips({}), []);
+    assert.deepEqual(factorChips(PLAIN), []);
+    assert.deepEqual(factorChips({ ...PLAIN, credibility: 1 }), []);
   });
 
-  test("names the multipliers that mattered, and the cap", () => {
-    assert.deepEqual(factorChips({ trust: 2, cred: 1, pers: 0.5, capped: true }), [
+  test("shows the biggest multipliers first, up or down, then the cap and the feeling", () => {
+    assert.deepEqual(
+      factorChips({
+        ...PLAIN,
+        trust: 1.8,
+        cred: 0.6,
+        pers: 1.5,
+        channel: 0.5,
+        repeat: 1.25,
+        credibility: 0.8,
+        capped: true,
+        feeling: "anger",
+      }),
+      ["×0.5 social media", "×1.8 trust", "×0.6 credulity", "capped", "now angry"],
+    );
+  });
+
+  test(`keeps at most ${MAX_FACTOR_CHIPS} multipliers, ties in a fixed order`, () => {
+    const chips = factorChips({ ...PLAIN, trust: 2, cred: 2, pers: 2, repeat: 2 });
+    assert.deepEqual(chips, ["×2 trust", "×2 credulity", "×2 persuasion"]);
+    assert.deepEqual(factorChips({ ...PLAIN, credibility: 0.64 }), ["×0.64 credibility"]);
+  });
+});
+
+describe("factorsAt", () => {
+  const told = event({
+    f: 0,
+    to: [4, 1],
+    p: true,
+    tr: [1, 2],
+    cr: [1, 0.6],
+    pe: [1.5, 1.5],
+    ch: [0.5, 0.5],
+    re: [1, 1.25],
+    a: [0.01, 0.02],
+    gp: [3, 4],
+    gi: [5, 6],
+    x: [false, true],
+    de: ["", "anger"],
+  });
+
+  test("reads each array at the listener's index, with the round's credibility", () => {
+    assert.deepEqual(factorsAt(told, 1, 0.8), {
+      trust: 2,
+      cred: 0.6,
+      pers: 1.5,
+      channel: 0.5,
+      repeat: 1.25,
+      credibility: 0.8,
+      capped: true,
+      feeling: "anger",
+    });
+    const first = factorsAt(told, 0, undefined);
+    assert.equal(first?.capped, false);
+    assert.equal(first?.feeling, undefined);
+  });
+
+  test("x and de may be absent when nothing was capped or changed", () => {
+    const quiet = { ...told, x: undefined, de: undefined };
+    assert.equal(factorsAt(quiet, 1, 1)?.capped, false);
+    assert.equal(factorsAt(quiet, 1, 1)?.feeling, undefined);
+  });
+
+  test("an event without the factor arrays has none", () => {
+    assert.equal(factorsAt(event({}), 0, 1), undefined);
+  });
+});
+
+describe("thoughtsFor with factors", () => {
+  const withFactors = (version?: number) => ({
+    version,
+    rounds: [
+      {
+        cy: 0.64,
+        events: [
+          event({
+            f: 0,
+            to: [1],
+            tr: [2],
+            cr: [1],
+            pe: [1],
+            ch: [1],
+            re: [1],
+            x: [true],
+            de: ["surprise"],
+          }),
+          // A scroll: blob 1 read blob 5's post, so index 0 is blob 1 itself.
+          event({
+            f: 1,
+            to: [5],
+            s: true,
+            r: [],
+            tr: [0.75],
+            cr: [1],
+            pe: [1],
+            ch: [0.5],
+            re: [2],
+          }),
+        ],
+      },
+    ],
+  });
+
+  test("a versioned log gives listeners and scrollers their factors", () => {
+    const [heard, scrolled] = thoughtsFor(withFactors(1), 1, 0);
+    assert.equal(heard.factors?.trust, 2);
+    assert.equal(heard.factors?.credibility, 0.64);
+    assert.deepEqual(factorChips(heard.factors), [
       "×2 trust",
-      "×0.5 persuasive",
+      "×0.64 credibility",
       "capped",
+      "now surprised",
     ]);
-    assert.deepEqual(factorChips({ trust: 1.333, capped: false }), ["×1.33 trust"]);
+    assert.equal(scrolled.kind, "scrolled");
+    assert.equal(scrolled.factors?.channel, 0.5);
+    assert.equal(scrolled.factors?.repeat, 2);
+  });
+
+  test("a teller has no factors: the listener's scores moved, not its own", () => {
+    const [told] = thoughtsFor(withFactors(1), 0, 0);
+    assert.equal(told.kind, "told");
+    assert.equal(told.factors, undefined);
+  });
+
+  test("a log without a version never shows factors", () => {
+    assert.ok(thoughtsFor(withFactors(undefined), 1, 0).every((t) => t.factors === undefined));
+  });
+
+  test("the golden run's hearings all carry factors", () => {
+    const url = new URL("../../../internal/sim/testdata/golden_run.json", import.meta.url);
+    const golden = JSON.parse(readFileSync(url, "utf8")) as RunLog;
+    assert.ok(hasThoughtData(golden));
+    const heard = thoughtsFor(golden, 1, golden.rounds.length).filter(
+      (t) => t.kind !== "told" && t.kind !== "posted",
+    );
+    assert.ok(heard.length > 0);
+    assert.ok(heard.every((t) => t.factors !== undefined && t.factors.credibility !== undefined));
   });
 });
 

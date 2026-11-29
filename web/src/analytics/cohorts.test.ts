@@ -68,6 +68,7 @@ describe("cohorts", () => {
   test("a trait category lists its tags, then no tag for the rest", () => {
     const blobs = run(8).town.blobs;
     const credulity = cohorts(blobs, "credulity");
+    assert.equal(credulity[2].label, "No tag");
     assert.deepEqual(
       credulity.map((g) => g.id),
       ["skeptic", "gullible", "none"],
@@ -76,7 +77,7 @@ describe("cohorts", () => {
     const special = cohorts(blobs, "special");
     assert.deepEqual(
       special.map((g) => g.label),
-      ["Family oriented", "Recluse", "Leader", "No tag"],
+      ["Family oriented", "Recluse", "Leader", "No special role"],
     );
   });
 

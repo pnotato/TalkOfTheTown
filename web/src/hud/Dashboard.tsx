@@ -40,12 +40,20 @@ const SPLITS: readonly { id: SplitKind; label: string }[] = [
   { id: "trait", label: "Trait" },
 ];
 
-const SPLIT_NOTE: Record<SplitKind, string> = {
-  age: "No blob under 13 posts, so children only hear the news face to face.",
+// What a reader should know about each split. Checked against 16 stub runs (8 games each of
+// all-bold and all-honest, against a label-shuffled null): only credulity separates its groups
+// clearly; socialness, persuasiveness and special roles barely do.
+const PARTITION = "Each blob is in exactly one of these groups. No tag means average on this axis.";
+const FLAT = "The lines overlap: this trait barely changes what a group thinks.";
+
+const SPLIT_NOTE: Record<Split, string> = {
+  age: "No blob under 13 posts, but they can read posts.",
   shape:
-    "Shape sets whom a blob trusts most. Gaps between shapes are small, and change from one seed to the next.",
-  trait:
-    "Groups overlap: a blob carries several tags, so these groups don't add up to the town. No tag means average on this axis. Recluses always post instead of talking.",
+    "Shape sets whom a blob trusts most. Gaps between shapes are small, and change from one game to the next.",
+  credulity: PARTITION,
+  socialness: `${PARTITION} ${FLAT}`,
+  persuasiveness: `${PARTITION} ${FLAT}`,
+  special: `Groups overlap: a few blobs have two special roles, so these groups don't add up to the town. Recluses always post instead of talking. ${FLAT}`,
 };
 
 /** The colour of categorical slot `i`, in a fixed order so a group keeps its colour. */
@@ -138,6 +146,7 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
   const markers = run.moments.map((m) => m.round);
   const now = pulseAt(pulse, done);
   const angerNow = Math.round(anger[Math.min(done, anger.length - 1)] ?? 0);
+  const angerMeanNow = Math.round(shares.anger[Math.min(done, shares.anger.length - 1)] ?? 0);
   const angerDomain = playedDomain(
     anger.map((v, k) => Math.max(v, shares.anger[k] ?? 0)),
     done,
@@ -217,7 +226,7 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
             <Segmented label="Score" options={METRICS} value={metric} onChange={setMetric} />
           </div>
         }
-        note={`${SPLIT_NOTE[kind]} Groups under 10 blobs are greyed: one blob can swing their average.`}
+        note={`${SPLIT_NOTE[split]} Groups under 10 blobs are greyed: one blob can swing their average.`}
       >
         <div className="dash-cohorts">
           <LineChart
@@ -258,21 +267,31 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
           tools={
             <span className="dash-stats">
               <span className="dash-stat">
+                <strong>{angerMeanNow}%</strong> of feelings
+              </span>
+              <span className="dash-stat">
                 <strong>{angerNow}%</strong> look angry
               </span>
             </span>
           }
-          note="Red: blobs whose strongest feeling is anger, so they wear an angry face. A whole town tends to flip at once, so this jumps. Grey: anger's share of all feelings, which moves more slowly."
+          note="Red: anger's share of all the town's feelings. Dashed grey: blobs whose strongest feeling is anger, so they wear an angry face; the town tends to flip at once, so it jumps each time a feature ships and fades within a few rounds."
         >
           <LineChart
-            caption="Anger by round, in percent: blobs wearing an angry face, and anger's share of all feelings"
+            caption="Anger by round, in percent: anger's share of all feelings, and blobs wearing an angry face"
             series={[
-              { id: "angry", label: "Look angry", values: anger, color: "var(--mood-angry)" },
               {
                 id: "share",
                 label: "Share of feelings",
                 values: shares.anger,
+                color: "var(--mood-angry)",
+              },
+              // Secondary: drawn faint and dashed so the steadier headline line leads.
+              {
+                id: "angry",
+                label: "Look angry",
+                values: anger,
                 color: "var(--muted)",
+                muted: true,
               },
             ]}
             done={done}
