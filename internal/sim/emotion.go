@@ -77,9 +77,9 @@ func (l *EmotionLog) add(f feelings) {
 // MODEL.md#emotions
 const (
 	StartCalm = 100.0
-	// A hearing moves the listener's mix a fraction min(FeelCap, FeelPerK × k × arousal) of the way
-	// to the feelings it carries, where k is MODEL.md#influence's k without credibility.
-	FeelPerK = 0.40
+	// A hearing moves the listener's mix a fraction min(FeelCap, FeelRate × k × arousal × ire^anger)
+	// of the way to the feelings it carries, where k is MODEL.md#influence's k without credibility.
+	FeelRate = 0.40
 	FeelCap  = 0.60
 	// Arousal weights: a hearing's arousal is the share-weighted mean of these over the feelings it
 	// carries, so calm news spreads at 1×, pure rage at 2× and pure sadness at 0.5×.
@@ -90,15 +90,25 @@ const (
 	ArousalFear     = 1.5
 	ArousalSadness  = 0.5
 	ArousalAnger    = 2.0
-	// At a ship, feelings move ShipFeelPerPoint per point of gap between what shipped and what the
-	// blob heard, up to ShipFeelCap, at the same weight as perception (half for the unheard).
-	ShipFeelPerPoint = 0.015
-	ShipFeelCap      = 0.60
-	// A let-down of d points is d / (d + RageHalfGap) anger and the rest sadness: small ones
-	// disappoint, big ones enrage.
-	RageHalfGap = 20.0
-	// Every round, feelings move this fraction back toward calm.
-	FeelDecay = 0.10
+	// At a ship, feelings move ShipFeelRate per point of (effective) gap between what shipped and
+	// what the blob heard, up to ShipFeelCap, at the same weight as perception. MODEL.md#shipping-feelings
+	ShipFeelRate = 0.008
+	ShipFeelCap  = 0.80
+	// An effective let-down of d points is d / (d + AngerHalfGap) anger and the rest sadness.
+	AngerHalfGap = 20.0
+	// Each earlier broken promise sharpens a let-down by GrudgeStep, up to GrudgeCap.
+	GrudgeStep = 0.25
+	GrudgeCap  = 2.0
+	// How hard a blob takes a let-down, by credulity tag. MODEL.md#constants-1
+	IreSkeptic  = 1.5
+	IreGullible = 0.6
+	// Extra chance to act at anger 100. MODEL.md#feelings-change-behaviour
+	AngerActBoost = 0.30
+	// Every round each feeling fades this fraction back toward calm; anger slower. MODEL.md#calming-down
+	CalmRate      = 0.10
+	AngerCalmRate = 0.04
+	// How much of the company's lost credibility a retelling carries as anger. MODEL.md#what-a-hearing-carries
+	SourWeight = 0.50
 )
 
 var (
@@ -124,9 +134,11 @@ func newsFeelings(c float64) feelings {
 }
 
 // toldFeelings is what a retelling of claim c carries: the teller's own feelings, and in place of
-// whatever share of the teller is calm, the feelings the claim stirs on its own.
-func toldFeelings(teller feelings, c float64) feelings {
+// whatever share of the teller is calm, the feelings the claim stirs on its own, soured by the
+// company's lost credibility.
+func toldFeelings(teller feelings, c, credibility float64) feelings {
 	news, calm := newsFeelings(c), teller[emoCalm]/100
+	blend(&news, feelings{emoAnger: 100}, SourWeight*(1-credibility))
 	var f feelings
 	for k := range f {
 		f[k] = calm * news[k]
@@ -137,14 +149,36 @@ func toldFeelings(teller feelings, c float64) feelings {
 	return f
 }
 
-// shipFeelings is how a ship feels, where gap is what shipped minus what the blob heard: a
-// let-down when negative, a pleasant surprise otherwise.
-func shipFeelings(gap float64) feelings {
-	if gap >= 0 {
-		return pleased
+// ire is how hard blob b takes a let-down.
+func ire(b Blob) float64 {
+	switch {
+	case hasTrait(b, TraitSkeptic):
+		return IreSkeptic
+	case hasTrait(b, TraitGullible):
+		return IreGullible
 	}
-	anger := 100 * -gap / (-gap + RageHalfGap)
-	return feelings{emoAnger: anger, emoSadness: 100 - anger}
+	return 1.0
+}
+
+// shipFeelings is how a ship feels and how far it moves the blob (before the unheard weight),
+// where gap is what shipped minus what the blob heard, ire the blob's ire and broken the count of
+// earlier broken promises. MODEL.md#shipping-feelings
+func shipFeelings(gap, ire float64, broken int) (feelings, float64) {
+	if gap >= 0 {
+		return pleased, math.Min(ShipFeelCap, ShipFeelRate*gap)
+	}
+	d := -gap * ire * math.Min(GrudgeCap, 1+GrudgeStep*float64(broken))
+	anger := 100 * d / (d + AngerHalfGap)
+	return feelings{emoAnger: anger, emoSadness: 100 - anger}, math.Min(ShipFeelCap, ShipFeelRate*d)
+}
+
+// calmDown fades every feeling toward calm, anger more slowly. MODEL.md#calming-down
+func calmDown(f *feelings) {
+	f[emoCalm] = 100
+	for k := emoJoy; k < numEmotions; k++ {
+		f[k] -= pick(k == emoAnger, AngerCalmRate, CalmRate) * f[k]
+		f[emoCalm] -= f[k]
+	}
 }
 
 // arousal is how fast mix m spreads: the mean of arousalWeight, weighted by m's shares.

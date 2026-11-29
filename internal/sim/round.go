@@ -178,7 +178,8 @@ func soc(b Blob) float64 {
 
 func (s *State) pActive(i int) float64 {
 	b := s.blobs[i]
-	return math.Min(ActiveCap, soc(s.Town.Blobs[i])+ActiveInterestW*b.interest/100+ActivePerceptionW*math.Abs(b.perception-50)/50)
+	return math.Min(ActiveCap, soc(s.Town.Blobs[i])+ActiveInterestW*b.interest/100+ActivePerceptionW*math.Abs(b.perception-50)/50+
+		AngerActBoost*b.feel[emoAnger]/100)
 }
 
 func pPost(age int) float64 {
@@ -293,7 +294,7 @@ func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) {
 	b := &s.blobs[l]
 	b.interest = clampScore(b.interest + alpha*(c-b.interest))
 	b.perception = clampScore(b.perception + alpha*(tone-b.perception))
-	blend(&b.feel, feel, math.Min(FeelCap, FeelPerK*kf*arousal(feel)))
+	blend(&b.feel, feel, math.Min(FeelCap, FeelRate*kf*arousal(feel)*math.Pow(ire(s.Town.Blobs[l]), feel[emoAnger]/100)))
 	if !b.hasHeard {
 		b.heard, b.hasHeard = c, true
 	} else {
@@ -418,7 +419,7 @@ func (s *State) Step(rng *rand.Rand) Round {
 	for i := range s.blobs {
 		b := &s.blobs[i]
 		b.interest = clampScore(b.interest + DecayRate*(DecayTarget-b.interest))
-		blend(&b.feel, calmOnly, FeelDecay)
+		calmDown(&b.feel)
 		r.Perception = append(r.Perception, round1(b.perception))
 		r.Interest = append(r.Interest, round1(b.interest))
 		r.Emotions.add(b.feel)
@@ -457,7 +458,7 @@ func (s *State) act(i int, B Blob, r *Round, rng *rand.Rand) bool {
 		listener = to[0]
 	}
 	c := s.brain.Retell(Retelling{Teller: i, Listener: listener, TellerPerception: b.perception, Heard: b.heard, Channel: ch}).Strength
-	tone, feel := retellTone(b.perception, c), toldFeelings(b.feel, c)
+	tone, feel := retellTone(b.perception, c), toldFeelings(b.feel, c, s.Credibility)
 	e := RunEvent{From: i, To: to, Post: posting, Claim: round1(c), DP: []float64{}, DI: []float64{}, Replies: []string{}}
 	for _, l := range to {
 		p0, i0 := s.blobs[l].perception, s.blobs[l].interest
