@@ -45,8 +45,10 @@ type feelings [numEmotions]float64
 // Emotion names one feeling, spelt as its key in Emotions and EmotionLog.
 type Emotion string
 
-// The emotions, in the field order of Emotions.
+// The emotions, in the field order of Emotions, and EmotionNone for no emotion at all (where
+// RunEvent.Dominant has no change to report).
 const (
+	EmotionNone     Emotion = ""
 	EmotionCalm     Emotion = "calm"
 	EmotionJoy      Emotion = "joy"
 	EmotionTrust    Emotion = "trust"

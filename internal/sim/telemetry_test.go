@@ -20,15 +20,14 @@ func TestHearFactors(t *testing.T) {
 		name      string
 		got, want float64
 	}{
-		{"trust", h.Trust, TrustSquareSame},
-		{"cred", h.Cred, CredGullible},
-		{"pers", h.Pers, PersStrong},
-		{"channel", h.Channel, ChannelW},
-		{"repeat", h.Repeat, 1},
-		{"credibility", h.Credibility, 1},
-		{"alpha", h.Alpha, 0.36},
-		{"tone gap", h.ToneGap, 28.5},
-		{"claim gap", h.ClaimGap, 74},
+		{"trust", h.trust, TrustSquareSame},
+		{"cred", h.cred, CredGullible},
+		{"pers", h.pers, PersStrong},
+		{"channel", h.channel, ChannelW},
+		{"repeat", h.repeat, 1},
+		{"alpha", h.alpha, 0.36},
+		{"tone gap", h.toneGap, 28.5},
+		{"claim gap", h.claimGap, 74},
 		{"interest", st.blobs[1].interest, 46.64},
 		{"perception", st.blobs[1].perception, 60.26},
 	} {
@@ -36,8 +35,8 @@ func TestHearFactors(t *testing.T) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
 	}
-	if h.Capped || h.Dominant != "" {
-		t.Errorf("capped = %v, dominant = %q; want false, none", h.Capped, h.Dominant)
+	if h.capped || h.dominant != "" {
+		t.Errorf("capped = %v, dominant = %q; want false, none", h.capped, h.dominant)
 	}
 }
 
@@ -47,10 +46,10 @@ func TestHearFactorsCapped(t *testing.T) {
 	gran := Blob{ID: 1, Shape: ShapeCapsule, Age: 80, Traits: []Trait{TraitGullible}, FamilyID: 3}
 	st := NewState(Town{Blobs: []Blob{kid, gran}}, StubBrain{})
 	h := st.hear(1, 0, 80, 70, ChannelTalk, calmOnly)
-	if !h.Capped || h.Alpha != AlphaCap {
-		t.Fatalf("capped = %v, alpha = %v; want true, %v", h.Capped, h.Alpha, AlphaCap)
+	if !h.capped || h.alpha != AlphaCap {
+		t.Fatalf("capped = %v, alpha = %v; want true, %v", h.capped, h.alpha, AlphaCap)
 	}
-	if raw := AlphaPerK * h.Trust * h.Cred * h.Pers * h.Channel * h.Repeat * h.Credibility; raw <= AlphaCap {
+	if raw := AlphaPerK * h.trust * h.cred * h.pers * h.channel * h.repeat * st.Credibility; raw <= AlphaCap {
 		t.Fatalf("raw alpha %v not above the cap", raw)
 	}
 }
@@ -81,10 +80,10 @@ func TestHearReportsDominantChange(t *testing.T) {
 		h := st.hear(1, 0, 50, 50, ChannelTalk, angry)
 		after := dominant(st.blobs[1].feel)
 		switch {
-		case before == after && h.Dominant != "":
-			t.Fatalf("dominant stayed %q but hearing reports %q", before, h.Dominant)
-		case before != after && h.Dominant != after:
-			t.Fatalf("dominant went %q -> %q but hearing reports %q", before, after, h.Dominant)
+		case before == after && h.dominant != "":
+			t.Fatalf("dominant stayed %q but hearing reports %q", before, h.dominant)
+		case before != after && h.dominant != after:
+			t.Fatalf("dominant went %q -> %q but hearing reports %q", before, after, h.dominant)
 		case before != after:
 			changed++
 		}
@@ -108,7 +107,16 @@ func checkTelemetry(t *testing.T, l RunLog) {
 	for _, e := range EmotionNames {
 		valid[e] = true
 	}
+	cred := StartCredibility // credibility after the last ship so far
 	for r, round := range l.Rounds {
+		for _, m := range l.Moments {
+			if m.Shipped && m.ShippedRound == r {
+				cred = m.Credibility
+			}
+		}
+		if math.Abs(round.Credibility-cred) > 0.0005 {
+			t.Errorf("round %d: credibility %v, want %v (after the last ship)", r, round.Credibility, cred)
+		}
 		story := r / MomentEvery * MomentEvery
 		if r == story {
 			if len(round.Company) == 0 || !slices.IsSorted(round.Company) {
@@ -126,24 +134,39 @@ func checkTelemetry(t *testing.T, l RunLog) {
 			idx := len(flat)
 			flat = append(flat, at{r, j})
 			where := fmt.Sprintf("round %d event %d (#%d)", r, j, idx)
-			if len(e.Why) != len(e.To) {
-				t.Fatalf("%s: %d factor sets for %d listeners", where, len(e.Why), len(e.To))
+			n := len(e.To)
+			for name, got := range map[string]int{"tr": len(e.Trust), "cr": len(e.Cred), "pe": len(e.Pers),
+				"ch": len(e.Channel), "re": len(e.Repeat), "a": len(e.Alpha), "gp": len(e.ToneGap), "gi": len(e.ClaimGap)} {
+				if got != n {
+					t.Fatalf("%s: %d %s for %d listeners", where, got, name, n)
+				}
+			}
+			if (len(e.Capped) != 0 && len(e.Capped) != n) || (len(e.Dominant) != 0 && len(e.Dominant) != n) {
+				t.Fatalf("%s: %d x and %d de for %d listeners, want 0 or %d", where, len(e.Capped), len(e.Dominant), n, n)
+			}
+			if e.Capped != nil && !slices.Contains(e.Capped, true) {
+				t.Errorf("%s: x present with no listener capped", where)
+			}
+			if e.Dominant != nil && !slices.ContainsFunc(e.Dominant, func(d Emotion) bool { return d != EmotionNone }) {
+				t.Errorf("%s: de present with no change", where)
 			}
 			score(t, where+" heard", e.Heard)
-			for k, h := range e.Why {
-				if math.Abs(h.Alpha*h.ToneGap-e.DP[k]) > 0.1+1e-9 || math.Abs(h.Alpha*h.ClaimGap-e.DI[k]) > 0.1+1e-9 {
+			for k := range e.To {
+				a := e.Alpha[k]
+				if math.Abs(a*e.ToneGap[k]-e.DP[k]) > 0.1+1e-9 || math.Abs(a*e.ClaimGap[k]-e.DI[k]) > 0.1+1e-9 {
 					t.Errorf("%s listener %d: factors give dp %.2f di %.2f, logged %v %v",
-						where, k, h.Alpha*h.ToneGap, h.Alpha*h.ClaimGap, e.DP[k], e.DI[k])
+						where, k, a*e.ToneGap[k], a*e.ClaimGap[k], e.DP[k], e.DI[k])
 				}
-				raw := AlphaPerK * h.Trust * h.Cred * h.Pers * h.Channel * h.Repeat * h.Credibility
-				if math.Abs(math.Min(AlphaCap, raw)-h.Alpha) > 0.002 || (h.Capped && h.Alpha != AlphaCap) {
-					t.Errorf("%s listener %d: factors give alpha %.4f, logged %v capped=%v", where, k, raw, h.Alpha, h.Capped)
+				raw := AlphaPerK * e.Trust[k] * e.Cred[k] * e.Pers[k] * e.Channel[k] * e.Repeat[k] * round.Credibility
+				capped := len(e.Capped) > 0 && e.Capped[k]
+				if math.Abs(math.Min(AlphaCap, raw)-a) > 0.002 || (capped && a != AlphaCap) {
+					t.Errorf("%s listener %d: factors give alpha %.4f, logged %v capped=%v", where, k, raw, a, capped)
 				}
-				if wantCh := pick(e.Post || e.Scroll, ChannelPostW, ChannelW); h.Channel != wantCh {
-					t.Errorf("%s listener %d: channel %v, want %v", where, k, h.Channel, wantCh)
+				if wantCh := pick(e.Post || e.Scroll, ChannelPostW, ChannelW); e.Channel[k] != wantCh {
+					t.Errorf("%s listener %d: channel %v, want %v", where, k, e.Channel[k], wantCh)
 				}
-				if h.Dominant != "" && !valid[h.Dominant] {
-					t.Errorf("%s listener %d: dominant %q", where, k, h.Dominant)
+				if len(e.Dominant) > 0 && e.Dominant[k] != EmotionNone && !valid[e.Dominant[k]] {
+					t.Errorf("%s listener %d: dominant %q", where, k, e.Dominant[k])
 				}
 			}
 			if e.Hop < 1 || e.Src < CompanyID || e.Src >= idx {

@@ -49,7 +49,8 @@ var enums = []enum{
 		sim.TraitUnconvincing, sim.TraitCharismatic,
 		sim.TraitFamilyOriented, sim.TraitRecluse, sim.TraitLeader,
 	})},
-	{reflect.TypeFor[sim.Emotion](), strs(sim.EmotionNames[:])},
+	// EmotionNone ("") is where RunEvent.de reports no change.
+	{reflect.TypeFor[sim.Emotion](), strs(append([]sim.Emotion{sim.EmotionNone}, sim.EmotionNames[:]...))},
 }
 
 func strs[T ~string](xs []T) []string {
