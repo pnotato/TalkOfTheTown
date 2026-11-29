@@ -9,7 +9,7 @@ import (
 
 // promptVersion is part of every cache key. Bump it when the system prompt, the tools or the
 // scene text change, so old answers aren't reused for new prompts.
-const promptVersion = "voice-2"
+const promptVersion = "voice-3"
 
 // systemPrompt is the same for every call, byte for byte, so it is cached once and read by
 // every blob for the rest of the run. Keep anything that varies (names, rounds, the company)
@@ -43,7 +43,7 @@ Never say a number or a score out loud. People don't talk in scores.
 
 ## Who the blobs are
 
-Each blob has a name, an age, a shape and a few traits.
+Each blob has a name, an age, a shape, a few traits and a profile: what they do, a hobby and a quirk. Let the profile flavour what they notice and how they talk (a nurse thinks of patients, a farmer of the harvest), but keep it light: mention it only when it fits, and never let it override the traits or the numbers.
 
 Shape is their culture, and it sets who they trust most:
 - square: trusts other squares, wary of other shapes.
@@ -194,7 +194,7 @@ func sceneText(s sim.Scene) string {
 	return b.String()
 }
 
-// personaLine is one blob in a line: name, age, shape, traits and scores.
+// personaLine is one blob in a line: name, age, shape, traits, profile and scores.
 func personaLine(p sim.Persona) string {
 	traits := "no strong traits"
 	if len(p.Traits) > 0 {
@@ -204,8 +204,12 @@ func personaLine(p sim.Persona) string {
 		}
 		traits = strings.Join(ts, ", ")
 	}
-	return fmt.Sprintf("%s, %d, %s (%s). Opinion of the company: %s (%.0f). Interest: %s (%.0f)",
-		p.Name, p.Age, p.Shape, traits, opinionWords(p.Perception), p.Perception, interestWords(p.Interest), p.Interest)
+	// The profile is stable for the whole run, so a repeated scene still hashes to the same
+	// answer-cache key. Personality isn't sent: the traits say it, and the cached system
+	// prompt already explains every trait.
+	return fmt.Sprintf("%s, %d, %s (%s); %s, into %s, %s. Opinion of the company: %s (%.0f). Interest: %s (%.0f)",
+		p.Name, p.Age, p.Shape, traits, p.Profile.Occupation, p.Profile.Hobby, p.Profile.Quirk,
+		opinionWords(p.Perception), p.Perception, interestWords(p.Interest), p.Interest)
 }
 
 // effect says what a hearing did to a hearer, in words and numbers.
