@@ -111,9 +111,10 @@ export default function GameHud({
   speed: number;
   onSpeed: (speed: number) => void;
   map: MapName;
-  onMap: (map: MapName) => void;
+  /** Absent when the run is fixed, as in a saved replay. */
+  onMap?: (map: MapName) => void;
   seed: number;
-  onNewSeed: () => void;
+  onNewSeed?: () => void;
   grid: boolean;
   onGrid: (grid: boolean) => void;
 }) {

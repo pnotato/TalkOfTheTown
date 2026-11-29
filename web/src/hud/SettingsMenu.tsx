@@ -28,9 +28,10 @@ export default function SettingsMenu({
   label,
 }: {
   map: MapName;
-  onMap: (map: MapName) => void;
+  /** Absent when the run is fixed, as in a saved replay. */
+  onMap?: (map: MapName) => void;
   seed: number;
-  onNewSeed: () => void;
+  onNewSeed?: () => void;
   grid: boolean;
   onGrid: (grid: boolean) => void;
   connection: Connection;
@@ -126,18 +127,22 @@ export default function SettingsMenu({
           <h3 id={`${id}-world`}>World</h3>
           <div className="setting">
             <span>Map</span>
-            <div className="segmented" role="group" aria-label="Map">
-              {MAPS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={map === m.id}
-                  onClick={() => onMap(m.id)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            {onMap ? (
+              <div className="segmented" role="group" aria-label="Map">
+                {MAPS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={map === m.id}
+                    onClick={() => onMap(m.id)}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <strong className="setting-value">{MAPS.find((m) => m.id === map)?.label}</strong>
+            )}
           </div>
           <label className="setting">
             <span>Walkable grid</span>
@@ -157,16 +162,22 @@ export default function SettingsMenu({
             <span>
               Seed <strong className="setting-value">{seed}</strong>
             </span>
-            <button type="button" className="hud-button" onClick={onNewSeed}>
-              <ShuffleIcon />
-              New seed
-            </button>
+            {onNewSeed && (
+              <button type="button" className="hud-button" onClick={onNewSeed}>
+                <ShuffleIcon />
+                New seed
+              </button>
+            )}
           </div>
         </section>
 
         <section className="settings-group" aria-labelledby={`${id}-sandboxes`}>
-          <h3 id={`${id}-sandboxes`}>Sandboxes</h3>
+          <h3 id={`${id}-sandboxes`}>More</h3>
           <div className="settings-links">
+            <a href="#/runs">
+              Past runs
+              <ArrowIcon direction="out" />
+            </a>
             <a href="#/town">
               Town map
               <ArrowIcon direction="out" />
