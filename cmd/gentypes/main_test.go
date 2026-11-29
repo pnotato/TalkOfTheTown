@@ -19,6 +19,8 @@ type sample struct {
 	Items  []inner      `json:"items"`
 	Ok     bool         `json:"ok"`
 	Score  float64      `json:"score"`
+	Maybe  []int        `json:"maybe,omitempty"`
+	Newer  int          `json:"newer" ts:"optional"`
 	Points [][2]float64 `json:"points"`
 	Skip   string       `json:"-"`
 	hidden int          //nolint:unused
@@ -44,6 +46,8 @@ export interface sample {
   items: inner[];
   ok: boolean;
   score: number;
+  maybe?: number[];
+  newer?: number;
   points: number[][];
   Plain: number;
 }
