@@ -59,6 +59,22 @@ func New(cfg Config, brain sim.Brain, newVoice func() sim.Voice, static http.Han
 	})
 	mux.HandleFunc("GET /api/town", handleTown)
 	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) { handleRun(w, r, cfg, brain, newVoice()) })
+	mux.HandleFunc("GET /api/runs", func(w http.ResponseWriter, r *http.Request) {
+		runs, err := ListRuns(cfg.RunsDir)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list runs")
+			return
+		}
+		writeJSON(w, http.StatusOK, runs)
+	})
+	mux.HandleFunc("GET /api/runs/{file}", func(w http.ResponseWriter, r *http.Request) {
+		body, err := ReadRun(cfg.RunsDir, r.PathValue("file"))
+		if err != nil {
+			writeError(w, http.StatusNotFound, "no such run")
+			return
+		}
+		writeBody(w, http.StatusOK, body)
+	})
 	if static != nil {
 		mux.Handle("/", static)
 	}
@@ -123,7 +139,7 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 		return
 	}
 	// The client already has its answer; a failed write only costs the file.
-	if path, err := WriteRun(cfg.RunsDir, run, body); err != nil {
+	if path, err := WriteRun(cfg.RunsDir, req.Map, run, body); err != nil {
 		log.Printf("run log not written: %v", err)
 	} else {
 		log.Printf("wrote run log %s", path)

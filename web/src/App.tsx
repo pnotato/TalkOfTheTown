@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ArrowIcon, BrandMark } from "./hud/icons.tsx";
 import CityPage from "./pages/CityPage.tsx";
+import RunsPage from "./pages/RunsPage.tsx";
 import ShapesPage from "./pages/ShapesPage.tsx";
 import TownPage from "./pages/TownPage.tsx";
 
@@ -9,6 +10,7 @@ import TownPage from "./pages/TownPage.tsx";
 // views, reached from the game's settings.
 const pages = [
   { hash: "#/play", label: "Game", Page: CityPage },
+  { hash: "#/runs", label: "Past runs", Page: RunsPage },
   { hash: "#/town", label: "Town map sandbox", Page: TownPage },
   { hash: "#/shapes", label: "Shapes sandbox", Page: ShapesPage },
 ];
@@ -46,7 +48,9 @@ export default function App() {
   return (
     <main className="app" aria-label="Talk of the Town">
       <current.Page />
-      {current !== pages[0] && <SandboxBar label={current.label} />}
+      {current.hash !== "#/play" && current.hash !== "#/runs" && (
+        <SandboxBar label={current.label} />
+      )}
     </main>
   );
 }
