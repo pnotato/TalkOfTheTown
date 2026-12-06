@@ -44,7 +44,8 @@ func (s *State) ship(claimed, delivered float64) {
 		}
 		b.perception = clampScore(b.perception + w*GapPerception*loss*gap)
 		b.interest = clampScore(b.interest + ShipInterest*(delivered-b.interest))
-		blend(&b.feel, shipFeelings(gap), w*math.Min(ShipFeelCap, ShipFeelPerPoint*math.Abs(gap)))
+		m, rate := shipFeelings(gap, ire(s.Town.Blobs[i]), s.Broken)
+		blend(&b.feel, m, w*rate)
 	}
 	if claimed-delivered > BrokenThreshold {
 		s.Broken++
