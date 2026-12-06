@@ -8,17 +8,19 @@ import (
 	"talkofthetown/internal/sim"
 )
 
-// VoiceFromEnv picks the voice from BRAIN (CLAUDE.md hard rule 2):
+// VoiceFromEnv decides from BRAIN whether runs may use a model-backed voice (CLAUDE.md hard
+// rule 2):
 //
-//	BRAIN=stub (or unset)  template lines, no model calls, $0
-//	BRAIN=anthropic        Claude writes the lines; needs ANTHROPIC_API_KEY
+//	BRAIN=stub (or unset)  no: template lines only, no model calls, $0
+//	BRAIN=anthropic        yes: Claude can write the lines; needs ANTHROPIC_API_KEY
 //
 // With anthropic it also reads MODEL and the VOICE_* caps (see .env.example). It returns a
-// factory to call once per run, and a line describing the choice for the startup log.
+// factory to call once per run (nil for stub), and a line describing the choice for the startup
+// log.
 func VoiceFromEnv(getenv func(string) string) (func() sim.Voice, string, error) {
 	switch brain := getenv("BRAIN"); brain {
 	case "", "stub":
-		return func() sim.Voice { return sim.StubVoice{} }, "stub voice (template lines, no model calls)", nil
+		return nil, "stub voice (template lines, no model calls)", nil
 	case "anthropic":
 		cfg := Config{APIKey: getenv("ANTHROPIC_API_KEY"), Model: getenv("MODEL")}
 		if cfg.APIKey == "" {

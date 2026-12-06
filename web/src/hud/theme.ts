@@ -5,23 +5,22 @@ export type ThemeName = "sherbet" | "midnight" | "tabloid" | "matcha";
 
 /** Every theme, in the order the settings offer them. index.css holds each one's tokens. */
 export const THEMES: readonly { id: ThemeName; label: string }[] = [
+  { id: "tabloid", label: "Tabloid" },
   { id: "sherbet", label: "Sherbet" },
   { id: "midnight", label: "Midnight" },
-  { id: "tabloid", label: "Tabloid" },
   { id: "matcha", label: "Matcha" },
 ];
 
-const DEFAULT: ThemeName = "sherbet";
+const DEFAULT: ThemeName = "tabloid";
 const STORAGE_KEY = "tot-theme";
 
 export function isThemeName(value: unknown): value is ThemeName {
   return THEMES.some((t) => t.id === value);
 }
 
-/** The theme to start in: the one chosen last time, else Midnight on a dark system, else Sherbet. */
-export function startingTheme(saved: string | null | undefined, prefersDark: boolean): ThemeName {
-  if (isThemeName(saved)) return saved;
-  return prefersDark ? "midnight" : DEFAULT;
+/** The theme to start in: the one chosen last time, else Tabloid. */
+export function startingTheme(saved: string | null | undefined): ThemeName {
+  return isThemeName(saved) ? saved : DEFAULT;
 }
 
 /** The theme the page is wearing. */
@@ -54,5 +53,5 @@ export function applyStartingTheme() {
   } catch {
     // As above: no saved choice to read.
   }
-  applyTheme(startingTheme(saved, matchMedia("(prefers-color-scheme: dark)").matches));
+  applyTheme(startingTheme(saved));
 }

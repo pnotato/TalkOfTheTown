@@ -72,8 +72,8 @@ function SidePanel({
  * Everything drawn over the replay, laid out so the town stays the picture and each edge has one
  * job:
  *
- * - top left: who you are (the game, the SIMULATED label, the company), and under it the selected
- *   blob's card;
+ * - top left: who you are (the game, the SIMULATED label, the company; pressing it goes back to the
+ *   start), and under it the selected blob's card;
  * - top centre: the story the town is passing round (pressing it opens the feed);
  * - top right: Feed, People and Settings;
  * - right: one drawer, holding either the feed or the people directory;
@@ -87,6 +87,7 @@ export default function GameHud({
   run,
   error,
   onRetry,
+  onPrecomputed,
   round,
   ended,
   playing,
@@ -104,6 +105,8 @@ export default function GameHud({
   /** Why the run failed, or null. With neither a run nor an error, the run is loading. */
   error: string | null;
   onRetry: () => void;
+  /** When a model was to write the run: plays it with the ready-made lines instead. */
+  onPrecomputed?: () => void;
   round: number;
   ended: boolean;
   playing: boolean;
@@ -215,7 +218,12 @@ export default function GameHud({
   return (
     <div className="hud" data-panel={view ? "open" : "closed"}>
       <div className="hud-top">
-        <div className="hud-brand hud-glass">
+        <a
+          className="hud-brand hud-glass"
+          href="#/"
+          aria-label={`Talk of the Town, ${label}. Back to the start`}
+          data-tip="Back to the start"
+        >
           <BrandMark />
           <span className="brand-text">
             <span className="brand-title display">
@@ -226,7 +234,7 @@ export default function GameHud({
               {run && ` · ${run.company}`}
             </span>
           </span>
-        </div>
+        </a>
 
         <nav className="hud-toolbar hud-glass" aria-label="Panels">
           {(["feed", "people"] as const).map((v) => (
@@ -334,6 +342,11 @@ export default function GameHud({
           <button type="button" className="hud-button hud-button-strong" onClick={onRetry}>
             Retry
           </button>
+          {onPrecomputed && (
+            <button type="button" className="hud-button" onClick={onPrecomputed}>
+              Use precomputed instead
+            </button>
+          )}
         </div>
       )}
     </div>
