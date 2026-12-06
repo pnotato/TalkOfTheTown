@@ -33,6 +33,7 @@ export interface RunLog {
   rounds: Round[];
   moments: MomentLog[];
   next: Pending | null;
+  stats?: Stats;
 }
 
 export interface Blob {
@@ -102,6 +103,11 @@ export interface Pending {
   options: Option[];
 }
 
+export interface Stats {
+  moments: MomentStats[];
+  rounds: RoundStats[];
+}
+
 export interface Emotions {
   calm: number;
   joy: number;
@@ -154,4 +160,34 @@ export interface Option {
   text: string;
   claimed: number;
   delivered: number;
+}
+
+export interface MomentStats {
+  heard: Spread[];
+  gap: Spread[];
+  drift: HopDrift[];
+  roundsTo50: number;
+  shipShock: number;
+}
+
+export interface RoundStats {
+  gain: number;
+  company: number;
+  decay: number;
+  decayShare: number;
+  angerDominant: number;
+  angerMean: number;
+}
+
+export interface Spread {
+  n: number;
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+export interface HopDrift {
+  hop: number;
+  n: number;
+  mean: number;
 }

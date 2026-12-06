@@ -127,6 +127,8 @@ type State struct {
 	parentOf    map[[2]int]bool // {parent, child}; lookups only
 	feed        []feedPost      // posts this story cycle, oldest first; MODEL.md#scrolling
 	events      int             // events logged so far this run: the index of the next one
+	tally       roundTally      // the round in progress, from the announcement or ship before it
+	tallies     []roundTally    // one per round played, for Stats; no rule reads them
 }
 
 // NewState starts a run on town. The town is not modified.
@@ -162,7 +164,9 @@ func (s *State) announce(claimed float64, rng *rand.Rand) []int {
 	reached := []int{}
 	for i, b := range s.Town.Blobs {
 		if hasTrait(b, TraitLeader) || rng.Float64() < DirectReach {
+			i0 := s.blobs[i].interest
 			s.hear(i, CompanyID, claimed, tone, ChannelCompany, feel)
+			s.tally.company += s.blobs[i].interest - i0
 			s.blobs[i].via, s.blobs[i].depth = CompanyID, 0
 			reached = append(reached, i)
 		}
@@ -498,7 +502,7 @@ type Round struct {
 
 // RunLogVersion is RunLog.Version. Bump it when the log gains or changes data the client reads.
 // 1 adds the thought telemetry: RunEvent's Heard, Src, Hop and listener factors, and Round's
-// Credibility and Company.
+// Credibility and Company, and RunLog.Stats.
 const RunLogVersion = 1
 
 // RunLog is the replay contract with the client.
@@ -513,6 +517,8 @@ type RunLog struct {
 	Rounds  []Round     `json:"rounds"`
 	Moments []MomentLog `json:"moments"` // chosen announcements, in order
 	Next    *Pending    `json:"next"`    // next moment to choose, or null when the run is over
+	// Stats summarises the rounds played so far; missing from logs before Version 1.
+	Stats Stats `json:"stats" ts:"optional"`
 }
 
 // NewRunLog starts an empty log for town.
@@ -539,8 +545,14 @@ func (s *State) Step(rng *rand.Rand) Round {
 	n := float64(len(s.blobs))
 	for i := range s.blobs {
 		b := &s.blobs[i]
+		i0 := b.interest
 		b.interest = clampScore(b.interest + DecayRate*(DecayTarget-b.interest))
 		calmDown(&b.feel)
+		s.tally.decay += b.interest - i0
+		s.tally.addFeel(b.feel)
+		if b.hasHeard {
+			s.tally.heard = append(s.tally.heard, b.heard)
+		}
 		r.Perception = append(r.Perception, round1(b.perception))
 		r.Interest = append(r.Interest, round1(b.interest))
 		r.Emotions.add(b.feel)
@@ -548,6 +560,7 @@ func (s *State) Step(rng *rand.Rand) Round {
 		r.AvgInterest += b.interest / n
 	}
 	r.AvgPerception, r.AvgInterest = round1(r.AvgPerception), round1(r.AvgInterest)
+	s.tallies, s.tally = append(s.tallies, s.tally), roundTally{}
 	s.Round++
 	return r
 }
@@ -591,6 +604,7 @@ func (s *State) act(i int, B Blob, r *Round, rng *rand.Rand) bool {
 		e.DP = append(e.DP, round1(s.blobs[l].perception-p0))
 		e.DI = append(e.DI, round1(s.blobs[l].interest-i0))
 		e.addHearing(k, h)
+		s.tally.gain += s.blobs[l].interest - i0
 	}
 	if posting {
 		s.feed = append(s.feed, feedPost{from: i, claim: c, tone: tone, feel: feel, ev: s.events, hop: e.Hop, heard: e.Heard})
@@ -647,5 +661,6 @@ func (s *State) scroll(i int, r *Round, rng *rand.Rand) {
 		Replies: []string{},
 	}
 	e.addHearing(0, h)
+	s.tally.gain += s.blobs[i].interest - i0
 	s.log(r, e)
 }

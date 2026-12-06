@@ -42,10 +42,13 @@ func (s *State) ship(claimed, delivered float64) {
 		if gap < 0 {
 			loss = LossWeight
 		}
+		p0, i0 := b.perception, b.interest
 		b.perception = clampScore(b.perception + w*GapPerception*loss*gap)
 		b.interest = clampScore(b.interest + ShipInterest*(delivered-b.interest))
 		m, rate := shipFeelings(gap, ire(s.Town.Blobs[i]), s.Broken)
 		blend(&b.feel, m, w*rate)
+		s.tally.shipDP += b.perception - p0
+		s.tally.company += b.interest - i0
 	}
 	if claimed-delivered > BrokenThreshold {
 		s.Broken++
@@ -158,6 +161,7 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 	// Before the loop, so a run that stops at round 0 still places the blobs.
 	log.Map, log.Start = newWalkMap(g), slices.Clone(walk.at)
 	var reached []int // blobs the company told this round, if it announced
+rounds:
 	for r := range RunRounds {
 		k := r / MomentEvery
 		switch r % MomentEvery {
@@ -165,7 +169,7 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 			if k >= len(choices) {
 				m := a.Moments[k]
 				log.Next = &Pending{ID: m.ID, Round: m.Round, Feature: m.Feature, Options: m.Options}
-				return log, nil
+				break rounds
 			}
 			o := opts[k]
 			reached = st.announce(float64(o.Claimed), rng)
@@ -182,5 +186,6 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 		round.Paths, round.Company, reached = paths, reached, nil
 		log.Rounds = append(log.Rounds, round)
 	}
+	log.Stats = computeStats(&log, st.tallies)
 	return log, nil
 }
