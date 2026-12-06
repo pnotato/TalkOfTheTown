@@ -118,6 +118,7 @@ type Run struct {
 	inTok, readTok, writeTok, outTok    atomic.Int64
 	usdMicros                           atomic.Int64
 	budgetLogged, stopLogged, failCount atomic.Int64
+	wrote                               atomic.Bool
 }
 
 // Speak implements sim.Voice. It never fails: a scene it can't get from the model gets
@@ -133,6 +134,7 @@ func (r *Run) Speak(ctx context.Context, s sim.Scene) sim.Lines {
 	a.mu.Unlock()
 	if hit {
 		r.hits.Add(1)
+		r.wrote.Store(true)
 		return ln
 	}
 	if refused != "" {
@@ -199,6 +201,7 @@ func (r *Run) Speak(ctx context.Context, s sim.Scene) sim.Lines {
 	}
 	a.cache[key] = ln
 	a.mu.Unlock()
+	r.wrote.Store(true)
 	return ln
 }
 
@@ -320,6 +323,10 @@ func (a *Anthropic) spentUSD() float64 {
 	defer a.mu.Unlock()
 	return a.spent
 }
+
+// Wrote reports whether the model wrote any of this run's lines, now or in an earlier run. If not,
+// every line so far is the stub's.
+func (r *Run) Wrote() bool { return r.wrote.Load() }
 
 // Summary is one log line about this run's calls and cost.
 func (r *Run) Summary() string {

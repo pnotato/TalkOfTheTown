@@ -76,6 +76,48 @@ func TestRunWritesFullRun(t *testing.T) {
 	}
 }
 
+// wroteVoice is a model-backed voice that knows whether its model wrote anything.
+type wroteVoice struct {
+	recordVoice
+	wrote bool
+}
+
+func (v *wroteVoice) Wrote() bool { return v.wrote }
+
+// A free run of the same story must not replace a paid one's log, so only the runs the model
+// wrote are named _ai.
+func TestRunFilePerVoice(t *testing.T) {
+	aiFile := strings.TrimSuffix(fullRunFile, ".json") + "_ai.json"
+	model := func() sim.Voice { return &recordVoice{} }
+	for _, tt := range []struct {
+		name     string
+		newVoice func() sim.Voice
+		voice    string
+		want     string
+	}{
+		{"stub server, absent", nil, ``, fullRunFile},
+		{"stub server, precomputed", nil, `,"voice":"precomputed"`, fullRunFile},
+		{"model server, absent", model, ``, aiFile},
+		{"model server, ai", model, `,"voice":"ai"`, aiFile},
+		{"model server, precomputed", model, `,"voice":"precomputed"`, fullRunFile},
+		{"model wrote some lines", func() sim.Voice { return &wroteVoice{wrote: true} }, `,"voice":"ai"`, aiFile},
+		{"model wrote nothing", func() sim.Voice { return &wroteVoice{} }, `,"voice":"ai"`, fullRunFile},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			captureLog(t)
+			dir := t.TempDir()
+			h := New(Config{MaxRounds: DefaultMaxRounds, MaxBlobs: DefaultMaxBlobs, RunsDir: dir}, sim.StubBrain{}, tt.newVoice, nil)
+			rec := postRun(h, strings.TrimSuffix(fullRunBody, "}")+tt.voice+"}")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+			}
+			if got := names(t, dir); !slices.Equal(got, []string{tt.want}) {
+				t.Fatalf("files %v, want [%s]", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRunPartialWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	for _, body := range []string{`{"seed":7,"choices":[]}`, `{"seed":7,"choices":["m0-honest","m1-bold"]}`} {
@@ -128,18 +170,20 @@ func TestRunFileName(t *testing.T) {
 	tests := []struct {
 		name string
 		log  sim.RunLog
+		ai   bool
 		want string
 	}{
-		{"full run", sim.RunLog{Seed: 7, Moments: moments("m0-honest", "m1-bold")}, "seed-7_m0-honest_m1-bold.json"},
-		{"no moments", sim.RunLog{Seed: 3}, "seed-3.json"},
-		{"path parts", sim.RunLog{Seed: 1, Moments: moments("../../etc/passwd")}, "seed-1_------etc-passwd.json"},
-		{"separators and spaces", sim.RunLog{Seed: 1, Moments: moments("a b_c.d")}, "seed-1_a-b-c-d.json"},
-		{"non-ASCII", sim.RunLog{Seed: 1, Moments: moments("café")}, "seed-1_caf-.json"},
-		{"largest seed", sim.RunLog{Seed: sim.MaxSeed}, "seed-9007199254740991.json"},
+		{"full run", sim.RunLog{Seed: 7, Moments: moments("m0-honest", "m1-bold")}, false, "seed-7_m0-honest_m1-bold.json"},
+		{"full run, AI", sim.RunLog{Seed: 7, Moments: moments("m0-honest", "m1-bold")}, true, "seed-7_m0-honest_m1-bold_ai.json"},
+		{"no moments", sim.RunLog{Seed: 3}, false, "seed-3.json"},
+		{"path parts", sim.RunLog{Seed: 1, Moments: moments("../../etc/passwd")}, false, "seed-1_------etc-passwd.json"},
+		{"separators and spaces", sim.RunLog{Seed: 1, Moments: moments("a b_c.d")}, false, "seed-1_a-b-c-d.json"},
+		{"non-ASCII", sim.RunLog{Seed: 1, Moments: moments("café")}, false, "seed-1_caf-.json"},
+		{"largest seed", sim.RunLog{Seed: sim.MaxSeed}, false, "seed-9007199254740991.json"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := runFileName(tt.log); got != tt.want {
+			if got := runFileName(tt.log, tt.ai); got != tt.want {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})

@@ -129,7 +129,13 @@ func talkScene() sim.Scene {
 func TestSpeakTalk(t *testing.T) {
 	f, a := newFake(t)
 	run := a.Run()
+	if run.Wrote() {
+		t.Fatal("a run that hasn't spoken says the model wrote it")
+	}
 	got := run.Speak(context.Background(), talkScene())
+	if !run.Wrote() {
+		t.Fatal("the model answered, but the run says it didn't")
+	}
 	want := sim.Lines{Thought: "Ada needs to hear this.", Words: "It basically runs your whole day!", Hearers: []string{"Sounds handy."}}
 	if got.Thought != want.Thought || got.Words != want.Words || got.Hearers[0] != want.Hearers[0] {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -144,6 +150,11 @@ func TestSpeakTalk(t *testing.T) {
 	}
 	if a.spentUSD() <= 0 {
 		t.Fatal("no spend recorded")
+	}
+	// Lines from memory are the model's too.
+	replay := a.Run()
+	if replay.Speak(context.Background(), talkScene()); !replay.Wrote() || f.requests.Load() != 1 {
+		t.Fatalf("replay: wrote %v after %d requests, want true after 1", replay.Wrote(), f.requests.Load())
 	}
 }
 
@@ -185,6 +196,9 @@ func TestSpeakFallsBackToTheStub(t *testing.T) {
 			run.Speak(context.Background(), s)
 			if n := f.requests.Load(); n != 2 {
 				t.Fatalf("%d requests, want 2", n)
+			}
+			if run.Wrote() {
+				t.Fatal("every line fell back, but the run says the model wrote some")
 			}
 		})
 	}

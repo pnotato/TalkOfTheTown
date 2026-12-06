@@ -46,19 +46,27 @@ func ConfigFromEnv() (Config, error) {
 	return c, nil
 }
 
-// New returns the API handler. brain retells stories in /api/run, and newVoice gives each run
-// the voice that writes what blobs think and say (nil: sim.StubVoice). If static is non-nil it
-// serves the built client at /.
+// The voices a run can ask for. The client only picks between them: a server without a model has
+// no AI voice, whatever it is sent (CLAUDE.md hard rule 2).
+const (
+	voicePrecomputed = "precomputed" // sim.StubVoice: template lines, free
+	voiceAI          = "ai"          // the server's model-backed voice
+)
+
+// New returns the API handler. brain retells stories in /api/run. newVoice gives a run its
+// model-backed voice, which writes what blobs think and say unless the run asks for the
+// precomputed lines; nil means the server has none, and every run uses sim.StubVoice. If static
+// is non-nil it serves the built client at /.
 func New(cfg Config, brain sim.Brain, newVoice func() sim.Voice, static http.Handler) http.Handler {
-	if newVoice == nil {
-		newVoice = func() sim.Voice { return sim.StubVoice{} }
-	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /api/town", handleTown)
-	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) { handleRun(w, r, cfg, brain, newVoice()) })
+	mux.HandleFunc("GET /api/voices", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ai": newVoice != nil})
+	})
+	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) { handleRun(w, r, cfg, brain, newVoice) })
 	if static != nil {
 		mux.Handle("/", static)
 	}
@@ -78,13 +86,14 @@ func handleTown(w http.ResponseWriter, r *http.Request) {
 type runRequest struct {
 	Seed    *uint64  `json:"seed"`
 	Choices []string `json:"choices"`
-	Map     string   `json:"map"` // "city", "town" or "harbour"; empty means city
+	Map     string   `json:"map"`   // "city", "town" or "harbour"; empty means city
+	Voice   string   `json:"voice"` // "precomputed" or "ai"; empty means ai if the server has it
 }
 
-// handleRun serves POST /api/run. Stateless: the run is replayed from the seed, then voice writes
+// handleRun serves POST /api/run. Stateless: the run is replayed from the seed, then a voice writes
 // what the blobs think and say (a model-backed voice remembers what it already wrote, so the
 // replayed rounds cost nothing). A finished run is also written to cfg.RunsDir, as the same bytes.
-func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Brain, voice sim.Voice) {
+func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Brain, newVoice func() sim.Voice) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
 	var req runRequest
@@ -96,6 +105,15 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 		writeError(w, http.StatusBadRequest, "seed must be an integer from 0 to 2^53-1")
 		return
 	}
+	if req.Voice != "" && req.Voice != voicePrecomputed && req.Voice != voiceAI {
+		writeError(w, http.StatusBadRequest, `voice must be "precomputed" or "ai"`)
+		return
+	}
+	ai := newVoice != nil && req.Voice != voicePrecomputed
+	if req.Voice == voiceAI && !ai {
+		writeError(w, http.StatusBadRequest, "AI-generated lines aren't available on this server. Choose the precomputed lines instead.")
+		return
+	}
 	// n choices simulate n*MomentEvery rounds (sim.Run checks n against the content).
 	if rounds := min(len(req.Choices)*sim.MomentEvery, sim.RunRounds); rounds > cfg.MaxRounds || sim.TownSize > cfg.MaxBlobs {
 		writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("run exceeds server caps (%d rounds, %d blobs)", cfg.MaxRounds, cfg.MaxBlobs))
@@ -105,6 +123,10 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	var voice sim.Voice = sim.StubVoice{}
+	if ai {
+		voice = newVoice()
 	}
 	if err := sim.Narrate(r.Context(), &run, voice); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not narrate the run")
@@ -122,8 +144,11 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 	if run.Next != nil || cfg.RunsDir == "" {
 		return
 	}
+	if v, ok := voice.(interface{ Wrote() bool }); ok && !v.Wrote() {
+		ai = false // every line fell back to the stub's, so it's a precomputed run after all
+	}
 	// The client already has its answer; a failed write only costs the file.
-	if path, err := WriteRun(cfg.RunsDir, run, body); err != nil {
+	if path, err := WriteRun(cfg.RunsDir, run, ai, body); err != nil {
 		log.Printf("run log not written: %v", err)
 	} else {
 		log.Printf("wrote run log %s", path)

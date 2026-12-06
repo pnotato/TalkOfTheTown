@@ -2,7 +2,7 @@
 
 How the blobs show their thought process: an LLM writes what each blob thinks, says and posts, while the simulation keeps deciding everything that happens.
 
-Status: **prototype, built and tested without a key.** Off by default; `BRAIN=anthropic` turns it on. Prices change often, so re-check them before you budget.
+Status: **prototype, built and tested without a key.** Off by default; `BRAIN=anthropic` in the server's environment makes it available, and the player then picks precomputed or AI-generated lines for each run. Prices change often, so re-check them before you budget.
 Numbers marked *(measured)* come from the current Go sim. Numbers marked *(estimate)* are token guesses; replace them with the server's `voice:` log line once a key is in use.
 
 # Summary
@@ -27,7 +27,7 @@ Numbers marked *(measured)* come from the current Go sim. Numbers marked *(estim
 # How it works
 
 ```
-POST /api/run {seed, choices}
+POST /api/run {seed, choices, voice}
   sim.RunMap      the formulas play the rounds: every event and every score   (deterministic)
   sim.Narrate     a Voice writes w / t / r on every event                     (text only)
   → RunLog JSON   rounds[].events[] = {f, to, p, s, c, dp, di, w, t, r}
@@ -40,8 +40,18 @@ POST /api/run {seed, choices}
   - The sim does no I/O.
 - **`internal/provider`**:
   - `Anthropic`: the model-backed voice.
-  - `VoiceFromEnv`: picks the voice from `BRAIN`.
-  - `cmd/server` wires the chosen voice into `server.New`.
+  - `VoiceFromEnv`: decides from `BRAIN` whether the server has a model-backed voice.
+  - `cmd/server` passes that voice, or none, to `server.New`.
+- **`internal/server`** picks the voice for each run, from the request's optional `voice`:
+
+  | `voice` | `BRAIN=stub` | `BRAIN=anthropic` |
+  |---|---|---|
+  | `"precomputed"` | stub lines | stub lines; the model is never called |
+  | `"ai"` | refused (400) | Claude's lines |
+  | absent | stub lines | Claude's lines |
+
+  - `GET /api/voices` answers `{"ai": true}` or `{"ai": false}`, so the client knows whether to offer the choice. Nothing the client sends can turn the model on.
+  - A saved run whose lines the model wrote has a name ending in `_ai.json`, so a precomputed run of the same story doesn't replace it.
 - **What a scene holds:**
   - the event's kind, round and claim strength
   - the story (feature, headline, the company's text, and whether it has shipped)
@@ -120,7 +130,7 @@ CLAUDE.md hard rule 4 caps rounds and blobs per run. The voice adds its own caps
 | `VOICE_TIMEOUT_SECONDS` | 30 per call, retries included | That event uses the stub |
 | `max_tokens` | 1,024 per call | A cut-off answer uses the stub |
 
-The SDK retries 429, 5xx and connection errors twice. Each `/api/run` logs one line with its calls, answers from memory, fallbacks, tokens and estimated cost.
+The SDK retries 429, 5xx and connection errors twice. Each `/api/run` that uses the model logs one line with its calls, answers from memory, fallbacks, tokens and estimated cost.
 
 ## Turning it on
 
@@ -132,7 +142,7 @@ ANTHROPIC_API_KEY=sk-ant-...
 MODEL=claude-haiku-5-5
 ```
 
-Then run `make dev`. The server logs `blobs speak with the anthropic voice (…)` at start and a `voice:` line per run. If `BRAIN=anthropic` is set without a key, the server refuses to start rather than silently using the stub. If the API rejects the key (401 or 403), the server logs it once and uses the stub voice until it restarts.
+Then run `make dev`. Each run can then use Claude, and one that asks for precomputed lines still costs nothing. The server logs `blobs speak with the anthropic voice (…)` at start and a `voice:` line per AI run. If `BRAIN=anthropic` is set without a key, the server refuses to start rather than silently using the stub. If the API rejects the key (401 or 403), the server logs it once and uses the stub voice until it restarts.
 
 # Cost and time
 
