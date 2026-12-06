@@ -42,7 +42,7 @@ const SPLITS: readonly { id: SplitKind; label: string }[] = [
 
 // What a reader should know about each split. Checked against 16 stub runs (8 games each of
 // all-bold and all-honest, against a label-shuffled null): only credulity separates its groups
-// clearly; socialness, persuasiveness and special roles barely do.
+// clearly; socialness and persuasiveness barely do. Recluses score lower, but are few.
 const PARTITION = "Each blob is in exactly one of these groups. No tag means average on this axis.";
 const FLAT = "The lines overlap: this trait barely changes what a group thinks.";
 
@@ -53,7 +53,7 @@ const SPLIT_NOTE: Record<Split, string> = {
   credulity: PARTITION,
   socialness: `${PARTITION} ${FLAT}`,
   persuasiveness: `${PARTITION} ${FLAT}`,
-  special: `Groups overlap: a few blobs have two special roles, so these groups don't add up to the town. Recluses always post instead of talking. ${FLAT}`,
+  special: `Groups overlap: a few blobs have two special roles, so these groups don't add up to the town. Recluses always post instead of talking.`,
 };
 
 /** The colour of categorical slot `i`, in a fixed order so a group keeps its colour. */
@@ -107,19 +107,6 @@ function Panel({
       </header>
       {children}
       {note && <p className="dash-note">{note}</p>}
-    </section>
-  );
-}
-
-/** A slot kept for a view that arrives in a later change, so the layout doesn't shift. */
-function ComingSoon({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="dash-panel dash-soon">
-      <header className="dash-panel-head">
-        <h3>{title}</h3>
-        <span className="dash-soon-tag">Coming soon</span>
-      </header>
-      <p>{children}</p>
     </section>
   );
 }
@@ -261,55 +248,47 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
         </div>
       </Panel>
 
-      <div className="dash-row">
-        <Panel
-          title="Anger"
-          tools={
-            <span className="dash-stats">
-              <span className="dash-stat">
-                <strong>{angerMeanNow}%</strong> of feelings
-              </span>
-              <span className="dash-stat">
-                <strong>{angerNow}%</strong> look angry
-              </span>
+      <Panel
+        title="Anger"
+        wide
+        tools={
+          <span className="dash-stats">
+            <span className="dash-stat">
+              <strong>{angerMeanNow}%</strong> of feelings
             </span>
-          }
-          note="Red: anger's share of all the town's feelings. Dashed grey: blobs whose strongest feeling is anger, so they wear an angry face; the town tends to flip at once, so it jumps each time a feature ships and fades within a few rounds."
-        >
-          <LineChart
-            caption="Anger by round, in percent: anger's share of all feelings, and blobs wearing an angry face"
-            series={[
-              {
-                id: "share",
-                label: "Share of feelings",
-                values: shares.anger,
-                color: "var(--mood-angry)",
-              },
-              // Secondary: drawn faint and dashed so the steadier headline line leads.
-              {
-                id: "angry",
-                label: "Look angry",
-                values: anger,
-                color: "var(--muted)",
-                muted: true,
-              },
-            ]}
-            done={done}
-            total={total}
-            domain={angerDomain}
-            yStep={angerDomain[1] > 50 ? 25 : 10}
-            unit="%"
-            markers={markers}
-          />
-        </Panel>
-        <ComingSoon title="How the story grew">
-          What people heard against what shipped: the gap between them (delivered − heard), round by
-          round.
-        </ComingSoon>
-        <ComingSoon title="Spreaders">
-          Who passed the story on most, and how far each telling travelled.
-        </ComingSoon>
-      </div>
+            <span className="dash-stat">
+              <strong>{angerNow}%</strong> look angry
+            </span>
+          </span>
+        }
+        note="Red: anger's share of all the town's feelings. Dashed grey: blobs whose strongest feeling is anger, so they wear an angry face. Anger jumps when a feature falls short of what people heard, and lasts longer after each broken promise."
+      >
+        <LineChart
+          caption="Anger by round, in percent: anger's share of all feelings, and blobs wearing an angry face"
+          series={[
+            {
+              id: "share",
+              label: "Share of feelings",
+              values: shares.anger,
+              color: "var(--mood-angry)",
+            },
+            // Secondary: drawn faint and dashed so the steadier headline line leads.
+            {
+              id: "angry",
+              label: "Look angry",
+              values: anger,
+              color: "var(--muted)",
+              muted: true,
+            },
+          ]}
+          done={done}
+          total={total}
+          domain={angerDomain}
+          yStep={angerDomain[1] > 50 ? 25 : 10}
+          unit="%"
+          markers={markers}
+        />
+      </Panel>
     </div>
   );
 }
