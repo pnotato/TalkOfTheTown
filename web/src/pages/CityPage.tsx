@@ -2,12 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RunLog } from "../generated/types.ts";
 import GameHud from "../hud/GameHud.tsx";
 import { MAPS, type MapName } from "../hud/settings.ts";
-import { BlobSelectionProvider, useBlobSelection } from "../inspector/BlobSelection.tsx";
+import { BlobSelectionProvider } from "../inspector/BlobSelection.tsx";
 import { cityCatalog, EMPTY_CITY_CATALOG } from "../inspector/cityProfiles.ts";
 import { useReducedMotion } from "../scene/blobMedia.ts";
-import CityScene from "../scene/CityScene.tsx";
-import HarbourScene from "../scene/HarbourScene.tsx";
-import TownScene from "../scene/TownScene.tsx";
+import MapStage from "./MapStage.tsx";
 
 const FIRST_SEED = 1;
 // A run asks for one announcement every 10 rounds, so a server still asking after this many is
@@ -47,44 +45,6 @@ async function fetchRun(seed: number, map: MapName, signal: AbortSignal): Promis
 }
 
 type Result = { key: string; run: RunLog } | { key: string; error: string };
-
-/**
- * A map replaying the run, inside the selection provider: it rings the selected blob, makes every
- * blob clickable, and reports what they are doing for the inspector. Every map shares it.
- */
-function MapStage({
-  map,
-  run,
-  playing,
-  speed,
-  showGrid,
-  onRound,
-  onEnd,
-}: {
-  map: MapName;
-  run: RunLog | null;
-  playing: boolean;
-  speed: number;
-  showGrid: boolean;
-  onRound: (round: number) => void;
-  onEnd: () => void;
-}) {
-  const { selectedId, selectBlob, updateActivities } = useBlobSelection();
-  const props = {
-    run,
-    playing,
-    speed,
-    showGrid,
-    onRound,
-    onEnd,
-    selectedId,
-    onSelect: selectBlob,
-    onActivities: updateActivities,
-  };
-  if (map === "town") return <TownScene {...props} />;
-  if (map === "harbour") return <HarbourScene {...props} />;
-  return <CityScene {...props} />;
-}
 
 /**
  * The city replaying a simulated run: the town walks the streets as the sim moved it, and moods

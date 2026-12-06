@@ -32,6 +32,15 @@ export interface RunLog {
   next: Pending | null;
 }
 
+export interface RunDigest {
+  company: string;
+  seed: number;
+  perception: number[];
+  interest: number[];
+  moments: MomentLog[];
+  mood: Emotions;
+}
+
 export interface Blob {
   id: number;
   name: string;
