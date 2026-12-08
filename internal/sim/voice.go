@@ -59,6 +59,7 @@ type Persona struct {
 	Age        int
 	Shape      Shape
 	Traits     []Trait
+	Profile    Profile
 	Perception float64
 	Interest   float64
 }
@@ -245,7 +246,7 @@ func findPost(l *RunLog, posts []*task, author int, claim float64) *task {
 // persona is blob b with its scores at the start of round r.
 func persona(l *RunLog, b, r int) Persona {
 	B := l.Town.Blobs[b]
-	p := Persona{ID: b, Name: B.Name, Age: B.Age, Shape: B.Shape, Traits: B.Traits,
+	p := Persona{ID: b, Name: B.Name, Age: B.Age, Shape: B.Shape, Traits: B.Traits, Profile: B.Profile,
 		Perception: float64(B.Perception), Interest: float64(B.Interest)}
 	if r > 0 {
 		p.Perception, p.Interest = l.Rounds[r-1].Perception[b], l.Rounds[r-1].Interest[b]
