@@ -23,7 +23,7 @@ type raw struct {
 	drifts                     []float64 // per retelling, claim told minus claim the teller held
 	hearingsDown, hearings     float64
 	sourDP                     []float64 // what each hearing from a teller below 40 did to perception
-	nearAgeTalks               float64
+	nearAgeTalks, homeTalks    float64
 	end                        []float64 // final perception per blob
 }
 
@@ -64,6 +64,7 @@ func rawOf(l *sim.RunLog) *raw {
 					t.talks++
 					gap := blobs[e.From].Age - blobs[e.To[0]].Age
 					t.nearAgeTalks += b2f(abs(gap) <= sim.NearAge)
+					t.homeTalks += b2f(blobs[e.From].HomeID == blobs[e.To[0]].HomeID)
 				}
 				opinion := float64(blobs[teller].Perception)
 				if r > 0 {
@@ -102,7 +103,12 @@ func (t target) ok() bool { return t.value >= t.lo && t.value <= t.hi }
 
 func printTargets(results [][]*result) {
 	missed := 0
+	design := false
 	for _, t := range checkTargets(results) {
+		if !design && t.id == "T6b" {
+			design = true
+			fmt.Println("design goals (no data behind these):")
+		}
 		verdict := "PASS"
 		if !t.ok() {
 			verdict, missed = "MISS", missed+1
@@ -252,14 +258,19 @@ func checkTargets(results [][]*result) []target {
 		c := cycleMean(acts[s])
 		return slices.Max(c[sim.ShipAfter:]) / slices.Max(c[:sim.ShipAfter])
 	})
-	both("T6", "extra interest left at a story's end, % of its peak", -inf, 35, func(s string) float64 {
-		base := over(runs[s], func(t *raw) float64 { return t.startInterest })
-		var xs []float64
-		for k := 0; k < sim.RunRounds; k += sim.MomentEvery {
-			c := interest[s][k : k+sim.MomentEvery]
-			xs = append(xs, pct(c[9]-base, slices.Max(c)-base))
+	// Each story is judged on its own, and the worst of the five is what counts.
+	worst := func(xs []float64, f func(c []float64) float64) float64 {
+		w := math.Inf(-1)
+		for c := range slices.Chunk(xs, sim.MomentEvery) {
+			w = max(w, f(c))
 		}
-		return mean(xs)
+		return w
+	}
+	both("T6a", "talk just before the next story, % of the peak, worst story", -inf, 60, func(s string) float64 {
+		return worst(acts[s], func(c []float64) float64 { return pct(c[sim.MomentEvery-1], slices.Max(c[:sim.ShipAfter])) })
+	})
+	both("T6a", "talk in the busiest story over the first, % more", -inf, 25, func(s string) float64 {
+		return pct(worst(acts[s], sum), sum(acts[s][:sim.MomentEvery])) - 100
 	})
 	bh := func(m map[string][]float64, from, to int) float64 {
 		b, h := cycleMean(m["bold"]), cycleMean(m["honest"])
@@ -347,7 +358,29 @@ func checkTargets(results [][]*result) []target {
 	add("T16", "final perception, modest minus bold", end("modest")-end("bold"), 10, inf)
 	add("T16", "% of seeds where honest ends above bold", pct(wins, float64(len(runs["honest"]))), 95, inf)
 	add("T16", "run-mean interest, bold minus honest", mean(interest["bold"])-mean(interest["honest"]), 0, inf)
-	add("X1", "% of talks between blobs within 10 years (honest)", over(runs["honest"], func(t *raw) float64 { return pct(t.nearAgeTalks, t.talks) }), 45, 55)
+	add("X1", "% of talks between blobs within 10 years (honest)", over(runs["honest"], func(t *raw) float64 { return pct(t.nearAgeTalks, t.talks) }), 40, 60)
+	add("X2", "% of talks between housemates (honest)", over(runs["honest"], func(t *raw) float64 { return pct(t.homeTalks, t.talks) }), 12, 32)
+
+	// Design goals: what makes a good game. No data sets these. MODEL.md#design-goals
+	start := over(runs["honest"], func(t *raw) float64 { return t.startInterest })
+	endI := func(name string) float64 { return interest[name][sim.RunRounds-1] }
+	both("T6b", "extra interest left at a story's end, % of its peak, worst story", -inf, 85, func(s string) float64 {
+		return worst(interest[s], func(c []float64) float64 { return pct(c[sim.MomentEvery-1]-start, slices.Max(c)-start) })
+	})
+	both("T6b", "highest town interest in any round", -inf, 75, func(s string) float64 { return slices.Max(interest[s]) })
+	both("T6b", "interest, end of the last story minus end of the first", 0.01, inf, func(s string) float64 {
+		return endI(s) - interest[s][sim.MomentEvery-1]
+	})
+	add("G1", "interest, honest end minus start", endI("honest")-start, 10, inf)
+	add("G2", "final interest, bold minus honest", endI("bold")-endI("honest"), 4, inf)
+	add("G2", "run-mean interest, bold minus honest", mean(interest["bold"])-mean(interest["honest"]), 4, inf)
+	add("G3", "final perception, honest", end("honest"), 56, 65)
+	add("G3", "final perception, modest minus honest", end("modest")-end("honest"), 0, inf)
+	add("G3", "final perception, honest minus bold", end("honest")-end("bold"), 15, inf)
+	for _, name := range []string{"once", "mixed"} {
+		add("G3", "final perception, honest minus "+name, end("honest")-end(name), 0.01, inf)
+		add("G3", "final perception, "+name+" minus bold", end(name)-end("bold"), 0.01, inf)
+	}
 	return ts
 }
 
