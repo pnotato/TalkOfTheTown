@@ -38,7 +38,7 @@ type Scene struct {
 	Story   Story
 	Speaker Persona // who talks or posts; for a scroll, who wrote the post
 	Claim   float64 // the claim strength passed on
-	Source  Source  // talk/post: what the speaker last heard; scroll: the post being read
+	Source  Source  // talk/post: what the speaker last heard or saw; scroll: the post being read
 	Hearers []Hearer
 }
 
@@ -73,6 +73,7 @@ type Hearer struct {
 // Source is what a blob heard: the words and who said them.
 type Source struct {
 	Company bool   // heard straight from the company's announcement
+	Product bool   // has seen what shipped, and heard nothing about it since; no Words
 	From    string // who said it: a blob's name, or the company's
 	Round   int
 	Words   string
@@ -160,17 +161,16 @@ func plan(l *RunLog, stories []Story) []*task {
 		if k >= len(stories) {
 			break
 		}
-		if r%MomentEvery == 0 {
-			// A new story: what blobs heard about the last one no longer counts. MODEL.md#run-state
+		story := stories[k]
+		m := l.Moments[k]
+		story.Shipped = m.Shipped && r >= m.ShippedRound
+		if r == m.Round || story.Shipped && r == m.ShippedRound {
+			// A new story, or its ship: what blobs heard before no longer counts. MODEL.md#run-state
 			for b := range heard {
 				heard[b] = heard[b][:0]
 			}
 			posts = posts[:0]
 		}
-		story := stories[k]
-		m := l.Moments[k]
-		story.Shipped = m.Shipped && r >= m.ShippedRound
-
 		for j, e := range round.Events {
 			t := &task{round: r, event: j, done: make(chan struct{})}
 			s := Scene{Round: r, Company: l.Company, Story: story, Claim: e.Claim}
@@ -192,6 +192,8 @@ func plan(l *RunLog, stories []Story) []*task {
 					last := hs[len(hs)-1]
 					t.dep = last.task
 					s.Source = Source{From: l.Town.Blobs[last.from].Name, Round: last.task.round}
+				} else if story.Shipped {
+					s.Source = Source{Product: true, From: l.Company, Round: m.ShippedRound}
 				} else {
 					// Every hearing but the company's is an event, so no event means the company.
 					s.Source = Source{Company: true, From: l.Company, Round: r - r%MomentEvery,
@@ -311,8 +313,10 @@ func stubLines(s Scene) Lines {
 	name, size := s.Story.Headline, ClaimWords(s.Claim)
 	var words []string
 	switch {
-	case s.Story.Shipped && s.Claim > s.Story.Delivered+BrokenThreshold:
-		words = []string{fmt.Sprintf("%s finally shipped, and it's nowhere near what people said.", name)}
+	case s.Story.Shipped && s.Story.Claimed > s.Story.Delivered+BrokenThreshold:
+		words = []string{fmt.Sprintf("%s finally shipped, and it's nowhere near what they said.", name)}
+	case s.Story.Shipped && s.Story.Delivered > s.Story.Claimed:
+		words = []string{fmt.Sprintf("%s shipped, and it's better than they said.", name)}
 	case s.Story.Shipped:
 		words = []string{fmt.Sprintf("%s shipped. It's about what they promised.", name)}
 	case s.Kind == ScenePost:

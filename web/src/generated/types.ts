@@ -88,6 +88,7 @@ export interface MomentLog {
   shippedRound: number;
   broken: boolean;
   credibility: number;
+  reached: number[];
 }
 
 export interface Pending {

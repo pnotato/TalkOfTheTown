@@ -79,8 +79,8 @@ const (
 	StartCalm = 100.0
 	// A hearing moves the listener's mix a fraction min(FeelCap, FeelRate × k × arousal × ire^anger)
 	// of the way to the feelings it carries, where k is MODEL.md#influence's k without credibility.
-	FeelRate = 0.40
-	FeelCap  = 0.60
+	FeelRate = 0.60
+	FeelCap  = 0.90
 	// Arousal weights: a hearing's arousal is the share-weighted mean of these over the feelings it
 	// carries, so calm news spreads at 1×, pure rage at 2× and pure sadness at 0.5×.
 	ArousalCalm     = 1.0
@@ -92,18 +92,18 @@ const (
 	ArousalAnger    = 2.0
 	// At a ship, feelings move ShipFeelRate per point of (effective) gap between what shipped and
 	// what the blob heard, up to ShipFeelCap, at the same weight as perception. MODEL.md#shipping-feelings
-	ShipFeelRate = 0.008
+	ShipFeelRate = 0.009
 	ShipFeelCap  = 0.80
 	// An effective let-down of d points is d / (d + AngerHalfGap) anger and the rest sadness.
 	AngerHalfGap = 20.0
 	// Each earlier broken promise sharpens a let-down by GrudgeStep, up to GrudgeCap.
-	GrudgeStep = 0.25
-	GrudgeCap  = 2.0
+	GrudgeStep = 0.05
+	GrudgeCap  = 1.2
 	// How hard a blob takes a let-down, by credulity tag. MODEL.md#constants-1
 	IreSkeptic  = 1.5
 	IreGullible = 0.6
 	// Extra chance to act at anger 100. MODEL.md#feelings-change-behaviour
-	AngerActBoost = 0.30
+	AngerActBoost = 0.20
 	// Every round each feeling fades this fraction back toward calm; anger slower. MODEL.md#calming-down
 	CalmRate      = 0.10
 	AngerCalmRate = 0.04

@@ -112,11 +112,12 @@ func TestBoldVersusHonest(t *testing.T) {
 // MODEL.md#worked-example steps 7–8.
 func TestShipWorkedExample(t *testing.T) {
 	st := NewState(Town{Blobs: []Blob{{ID: 0, FamilyID: NoFamily}}}, StubBrain{})
-	st.blobs[0] = blobState{perception: 60.3, interest: 46.6, heard: 91, hasHeard: true, sources: map[int]bool{}}
+	st.Town.Blobs[0].Traits = []Trait{TraitGullible}
+	st.blobs[0] = blobState{perception: 58.9, interest: 55.5, heard: 89.5, hasHeard: true, sources: map[int]bool{}}
 	st.ship(90, 50)
 	b := st.blobs[0]
-	if !near(b.perception, 39.8) || !near(b.interest, 47.62) {
-		t.Fatalf("p=%v i=%v, want 39.8, 47.62", b.perception, b.interest)
+	if !near(b.perception, 58.9-0.13*2*0.6*39.5) || !near(b.interest, 55.5-0.03*5.5) {
+		t.Fatalf("p=%v i=%v, want 52.7, 55.3", b.perception, b.interest)
 	}
 	if st.Broken != 1 || !near(st.Credibility, 0.80) {
 		t.Fatalf("broken=%d cred=%v", st.Broken, st.Credibility)
@@ -132,10 +133,10 @@ func TestShipTable(t *testing.T) {
 		wantP, wantI       float64
 		wantBroken         int
 	}{
-		{"gain, heard", 40, true, 50, 60, 50 + 0.25*20, 20 + 0.3*40, 0},
-		{"unheard, half weight", 0, false, 70, 50, 50 - 0.5*0.25*2*20, 20 + 0.3*30, 1},
-		{"exactly 15 not broken", 0, false, 65, 50, 50 - 0.5*0.25*2*15, 20 + 0.3*30, 0},
-		{"clamped at 0", 100, true, 100, 0, 0, 20 - 0.3*20, 1},
+		{"gain, heard", 40, true, 50, 60, 50 + 0.13*20, 20 + 0.03*40, 0},
+		{"unheard, half weight", 0, false, 70, 50, 50 - 0.5*0.13*2*20, 20 + 0.03*30, 1},
+		{"exactly 15 not broken", 0, false, 65, 50, 50 - 0.5*0.13*2*15, 20 + 0.03*30, 0},
+		{"big let-down", 100, true, 100, 0, 50 - 0.13*2*100, 20 - 0.03*20, 1},
 	} {
 		st := NewState(Town{Blobs: []Blob{{ID: 0, FamilyID: NoFamily}}}, StubBrain{})
 		st.blobs[0] = blobState{perception: 50, interest: 20, heard: c.heard, hasHeard: c.hasHeard, sources: map[int]bool{}}
@@ -143,6 +144,118 @@ func TestShipTable(t *testing.T) {
 		if b := st.blobs[0]; !near(b.perception, c.wantP) || !near(b.interest, c.wantI) || st.Broken != c.wantBroken {
 			t.Errorf("%s: p=%v i=%v broken=%d", c.name, b.perception, b.interest, st.Broken)
 		}
+	}
+}
+
+func TestShipClampsAtZero(t *testing.T) {
+	st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
+	st.blobs[0].perception, st.blobs[0].heard, st.blobs[0].hasHeard = 10, 100, true
+	st.ship(100, 0)
+	if p := st.blobs[0].perception; p != 0 {
+		t.Errorf("perception %v, want 0", p)
+	}
+}
+
+// MODEL.md#shipping: skeptics take a let-down harder than gullible blobs.
+func TestShipLossFollowsIre(t *testing.T) {
+	loss := func(tr ...Trait) float64 {
+		b := calmBlob(0)
+		b.Perception, b.Traits = 60, tr
+		st := NewState(Town{Blobs: []Blob{b}}, StubBrain{})
+		st.ship(90, 50)
+		return 60 - st.blobs[0].perception
+	}
+	if !near(loss(TraitSkeptic), IreSkeptic*loss()) || !near(loss(TraitGullible), IreGullible*loss()) {
+		t.Errorf("skeptic loses %v, average %v, gullible %v", loss(TraitSkeptic), loss(), loss(TraitGullible))
+	}
+}
+
+// MODEL.md#shipping: from the ship on, the town talks about the product, not the claim.
+func TestShipReplacesTheStory(t *testing.T) {
+	st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1)}}, StubBrain{})
+	st.Round = 8
+	st.blobs[0].heard, st.blobs[0].hasHeard = 95, true
+	st.blobs[0].sources = map[int]bool{1: true, 7: true}
+	st.feed = []feedPost{{from: 0, claim: 95}}
+	st.ship(90, 40)
+	if len(st.feed) != 0 || !st.shipped {
+		t.Errorf("after the ship: %d old posts in the feed, shipped %v", len(st.feed), st.shipped)
+	}
+	for i, b := range st.blobs {
+		if b.heard != 40 || !b.hasHeard || b.newsAt != 8 || len(b.sources) != 1 || !b.sources[CompanyID] {
+			t.Errorf("blob %d after the ship: %+v", i, b)
+		}
+	}
+	// The blob that had heard more than the claim is more surprised than the one that heard nothing.
+	if st.blobs[0].spark <= st.blobs[1].spark || st.blobs[0].spark > 1 {
+		t.Errorf("sparks %v and %v", st.blobs[0].spark, st.blobs[1].spark)
+	}
+	st.announce(50, NewRNG(1))
+	if st.shipped {
+		t.Error("a new story starts unshipped")
+	}
+}
+
+// The shape of a run that MODEL.md#targets asks for, with room to spare. cmd/simlab -targets has
+// the full list.
+func TestRunsBehaveLikeTowns(t *testing.T) {
+	const seeds = 10
+	var bold, honest [MomentEvery]float64 // talks and posts per cycle round
+	var before, after float64             // talks and posts in the round before and of each new story
+	var boldEnd, honestEnd, boldDown, honestDown, boldHear, honestHear float64
+	measure := func(l RunLog, acts *[MomentEvery]float64, end, down, hear *float64) {
+		for r, rd := range l.Rounds {
+			n := 0.0
+			for _, e := range rd.Events {
+				if !e.Scroll {
+					n++
+				}
+				for _, dp := range e.DP {
+					*hear++
+					if dp < 0 {
+						*down++
+					}
+				}
+			}
+			acts[r%MomentEvery] += n
+			switch {
+			case r > 0 && r%MomentEvery == 0:
+				after += n
+			case r < RunRounds-1 && r%MomentEvery == MomentEvery-1:
+				before += n
+			}
+		}
+		*end += l.Rounds[RunRounds-1].AvgPerception / seeds
+	}
+	for seed := uint64(1); seed <= seeds; seed++ {
+		measure(mustRun(t, seed, allBold), &bold, &boldEnd, &boldDown, &boldHear)
+		measure(mustRun(t, seed, allHonest), &honest, &honestEnd, &honestDown, &honestHear)
+	}
+	if after < 1.15*before {
+		t.Errorf("a new story should spike talk: %v acts in the round before, %v in its first", before, after)
+	}
+	for name, c := range map[string][MomentEvery]float64{"honest": honest, "bold": bold} {
+		peak := slices.Max(c[:ShipAfter])
+		if slices.Index(c[:], peak) > 2 {
+			t.Errorf("%s: talk peaks at cycle round %d: %v", name, slices.Index(c[:], peak), c)
+		}
+		if c[ShipAfter-1] > 0.5*peak || c[ShipAfter-1] < 0.05*peak {
+			t.Errorf("%s: talk should fade before the ship: %v", name, c)
+		}
+		if c[ShipAfter] < 1.2*c[ShipAfter-1] {
+			t.Errorf("%s: a ship should be news too: %v", name, c)
+		}
+	}
+	if b, h := bold[0]+bold[1]+bold[2], honest[0]+honest[1]+honest[2]; b <= h {
+		t.Errorf("bold news should get more talk: %v acts in its first rounds, honest %v", b, h)
+	}
+	for name, share := range map[string]float64{"honest": honestDown / honestHear, "bold": boldDown / boldHear} {
+		if share < 0.15 || share > 0.70 {
+			t.Errorf("%s: %.0f%% of hearings lower perception, want some of each", name, 100*share)
+		}
+	}
+	if honestEnd < boldEnd+8 {
+		t.Errorf("final perception: honest %.1f, bold %.1f; honesty should pay", honestEnd, boldEnd)
 	}
 }
 

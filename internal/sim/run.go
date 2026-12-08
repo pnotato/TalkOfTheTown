@@ -21,15 +21,16 @@ const (
 // MODEL.md#shipping
 const (
 	UnheardWeight   = 0.5
-	GapPerception   = 0.25
+	GapPerception   = 0.13
 	LossWeight      = 2.0
-	ShipInterest    = 0.30
+	ShipInterest    = 0.03
 	BrokenThreshold = 15
 	CredPerBroken   = 0.80
 	CredFloor       = 0.30
 )
 
-// ship applies MODEL.md#shipping for one story, and how it feels (MODEL.md#emotions).
+// ship applies MODEL.md#shipping for one story, and how it feels (MODEL.md#emotions). From then on
+// the town talks about the real product.
 func (s *State) ship(claimed, delivered float64) {
 	for i := range s.blobs {
 		b := &s.blobs[i]
@@ -40,13 +41,17 @@ func (s *State) ship(claimed, delivered float64) {
 		gap := delivered - h
 		loss := 1.0
 		if gap < 0 {
-			loss = LossWeight
+			loss = LossWeight * ire(s.Town.Blobs[i])
 		}
 		b.perception = clampScore(b.perception + w*GapPerception*loss*gap)
 		b.interest = clampScore(b.interest + ShipInterest*(delivered-b.interest))
 		m, rate := shipFeelings(gap, ire(s.Town.Blobs[i]), s.Broken)
 		blend(&b.feel, m, w*rate)
+		// The product is fresh news to everyone, and replaces the claim.
+		b.heard, b.hasHeard, b.sources = delivered, true, map[int]bool{CompanyID: true}
+		b.newsAt, b.spark = s.Round, math.Min(1, w*(ShipSpark+ShipSparkGap*math.Abs(gap)))
 	}
+	s.feed, s.shipped = s.feed[:0], true
 	if claimed-delivered > BrokenThreshold {
 		s.Broken++
 	}
@@ -66,6 +71,7 @@ type MomentLog struct {
 	ShippedRound int     `json:"shippedRound"` // round index the ship applied before; -1 if not shipped
 	Broken       bool    `json:"broken"`       // set when shipped and a broken promise
 	Credibility  float64 `json:"credibility"`  // town credibility after this ship (or current, if not shipped)
+	Reached      []int   `json:"reached"`      // ids of the blobs the company told itself, ascending
 }
 
 // Pending is the next moment the player must choose for.
@@ -167,9 +173,9 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 				return log, nil
 			}
 			o := opts[k]
-			st.announce(float64(o.Claimed), rng)
+			reached := st.announce(float64(o.Claimed), rng)
 			log.Moments = append(log.Moments, MomentLog{ID: a.Moments[k].ID, Round: r, OptionID: o.ID,
-				Headline: o.Headline, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility})
+				Headline: o.Headline, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility, Reached: reached})
 		case ShipAfter:
 			o, before := opts[k], st.Broken
 			st.ship(float64(o.Claimed), float64(o.Delivered))
