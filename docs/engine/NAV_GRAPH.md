@@ -81,8 +81,8 @@ internal/sim/citymap/town.json   committed; make check fails if it is stale
 
 The town graph has 1,011 nodes (780 stand) and 770 goal nodes, so the crowd
 spreads out over the town rather than all standing on the square: in a
-seed-7 run, 69% of blob-ticks are off it. `POST /api/run` with `"map": "town"`
-walks this graph; the social simulation is the same as on the city.
+seed-7 run, 63% of blob-ticks are off it. `POST /api/run` with `"map": "town"`
+walks this graph; the social rules are the same as on the city.
 
 ### The harbour
 
@@ -318,7 +318,7 @@ after 10 ticks standing still, fired about 14 times per run, and without it
 29 of 40 seeds had a blob reach fewer than 2 goals in a run. With them gone
 it fired 5 times in 200 runs, and turning it off changed nothing on seeds
 1–40. Blobs now have homes and regular spots to stay at
-([MODEL.md#habits](../MODEL.md#habits)), and it fires twice in 200 runs.
+([MODEL.md#habits](../MODEL.md#habits)), and it fired once in 200 runs.
 
 ## Why builds are bit-stable
 

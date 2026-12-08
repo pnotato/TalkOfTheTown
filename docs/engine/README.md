@@ -143,8 +143,8 @@ curl -s localhost:8080/api/run \
   homes on all three maps, where a blob goes next, and that talkers and
   housemates really do end up near each other.
 - `TestMapWalkLiveness`: over a 50-round run on each map (seeds 1–5), every
-  tick keeps the rules and every blob reaches its goals: at least 5, about 12
-  to 15 on average.
+  tick keeps the rules and every blob reaches its goals: at least 4, about 12
+  to 14 on average.
 - `internal/server/runs_test.go`: file equals response, partial and unset
   `RUNS_DIR` write nothing, an unwritable folder still answers 200, names are
   sanitised, and the startup run is written.
@@ -155,9 +155,9 @@ curl -s localhost:8080/api/run \
 
 - Step 4 of [MODEL.md#each-tick](../MODEL.md#each-tick) (a walker that has
   not moved for 10 ticks takes a new goal) is a backstop. Over seeds
-  2001–2200 it fired 2 times in all on the city and once on the harbour. On
+  2001–2200 it fired once in all on the city and never on the harbour. On
   the town, whose streets are one lane wide, it fires about 1.5 times per run
-  and the longest wait was 32 ticks. It used to fire about 14 times per run on
+  and the longest wait was 29 ticks. It used to fire about 14 times per run on
   the city. Then 72 of the city's nodes had a trap entry: a blob stepping in from one
   side clashed with every way out, so whoever stood there could not be pushed
   on, and a walker behind them stalled. `CheckGraph` rule 4 now rules these

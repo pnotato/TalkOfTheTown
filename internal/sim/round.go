@@ -43,7 +43,7 @@ const (
 
 // MODEL.md#partner-choice
 const (
-	WeightSameHome  = 4.0
+	WeightSameHome  = 3.0
 	WeightSameHood  = 2.0
 	WeightSameShape = 1.5
 	WeightNearAge   = 3.0

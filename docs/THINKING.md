@@ -148,11 +148,11 @@ Then run `make dev`. Each run can then use Claude, and one that asks for precomp
 
 Claude Haiku 5.5, for prompts up to 100K tokens: $0.10 per million input tokens and $0.50 per million output tokens. Cache reads cost $0.01 per million and 5-minute cache writes $0.125 per million.
 
-Per full run, seed 1 with the first option of every story: 721 calls *(measured)*, with tokens *(estimate)*:
+Per full run, seed 1 with the first option of every story: 761 calls *(measured)*, with tokens *(estimate)*:
 
 | Part | Tokens | Cost |
 |---|---:|---:|
-| Cached prefix, read on every call (~1,900 tokens each) | 1.37M | $0.01 |
+| Cached prefix, read on every call (~1,900 tokens each) | 1.45M | $0.01 |
 | Scenes, uncached | 0.24M | $0.02 |
 | Output (talk ~90, post ~200, scroll ~30) | 0.07M | $0.04 |
 | **Total** | | **≈ $0.07** |

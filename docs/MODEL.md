@@ -332,7 +332,7 @@ Then every blob moves at once, in one PIBT planner step ([engine/PIBT.md](./engi
 - A dweller's goal is the node it is dwelling at, so it steps back if pushed off. Goals are therefore always distinct.
 - Priority: `ticksSinceGoal × 2^16 + tiebreak` for walkers, `tiebreak` for dwellers. Higher plans first and wins. A walker gains priority every tick until it arrives, which is what keeps every blob reaching its goals.
 - Guarantees each tick: no two blobs on one node, no two blobs swapping nodes, and no two blobs closer than `MinSep` at any moment of the tick.
-- Why step 4: a walker that outranks a blob it can never push would wait behind it for ever, and so would everyone queued behind it. A new goal drops its priority to the bottom, so the blob in front can move off on its own *(design)*. On the city it is a rare backstop. The walk graph has no node where a blob stepping in from one side clashes with every way out (a *trap entry*, ruled out by `CheckGraph` rule 4; see [engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)). Over seeds 2001–2200 step 4 fired 2 times in all on the city, 302 on the town and once on the harbour, and every blob reached at least 4 goals in a 50-round run (mean 12.4–14.6). When blobs only wandered and trap entries were not yet ruled out, 72 city nodes had one and step 4 fired about 14 times per run; without it, 29 of 40 seeds had a blob reach fewer than 2 goals.
+- Why step 4: a walker that outranks a blob it can never push would wait behind it for ever, and so would everyone queued behind it. A new goal drops its priority to the bottom, so the blob in front can move off on its own *(design)*. On the city it is a rare backstop. The walk graph has no node where a blob stepping in from one side clashes with every way out (a *trap entry*, ruled out by `CheckGraph` rule 4; see [engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)). Over seeds 2001–2200 step 4 fired once in all on the city, 292 times on the town and never on the harbour, and every blob reached at least 4 goals in a 50-round run (mean 11.8–13.9). When blobs only wandered and trap entries were not yet ruled out, 72 city nodes had one and step 4 fired about 14 times per run; without it, 29 of 40 seeds had a blob reach fewer than 2 goals.
 
 ## Announcements
 
@@ -429,16 +429,16 @@ w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b) × near(a,b)
 
 | Factor | Same | Different | Source |
 |---|---|---|---|
-| `home` (same home, incl. family) | 4.0 | 1.0 | *(design)*, [4] |
+| `home` (same home, incl. family) | 3.0 | 1.0 | *(design)*, [4] |
 | `hood` (same neighbourhood) | 2.0 | 1.0 | *(design)*, [20] |
 | `shape` (same shape) | 1.5 | 1.0 | *(design)*, [20] |
 | `age` (within 10 years) | 3.0 | 1.0 | *(design)*, [50] |
 
-- Range of `home × hood × shape × age`: 1.0–36.0.
+- Range of `home × hood × shape × age`: 1.0–27.0.
 - People mostly meet people near their own age [50]. With 3.0, about half of talks are between blobs within 10 years of each other.
-- `near(a,b) = 2^(-h)`, where `h` is the hops between them on the walk graph, averaged over where the round's walk began and ended *(design)*. So a housemate (who is a neighbour too, 8× in all) counts as three hops nearer, and any other neighbour as one.
+- `near(a,b) = 2^(-h)`, where `h` is the hops between them on the walk graph, averaged over where the round's walk began and ended *(design)*. So a housemate (who is a neighbour too, 6× in all) counts as two to three hops nearer, and any other neighbour as one.
 - Nobody is out of reach: a blob with no one close by still talks to whoever is nearest. The scene shows a pair too far apart to meet as a phone call.
-- Most talks are with someone in sight: on held-out seeds 2001–2024, 79–81% are within 8 units at the end of the round, against 9–10% for a blob picked at random. 29–31% are with a housemate.
+- Most talks are with someone in sight: on seeds 4001–4024, 78–81% are within 8 units at the end of the round, against 9–10% for a blob picked at random. 29–31% are with a housemate.
 - Partner choice is who you meet. How much you believe them is [#trust](#trust); keep them separate *(design)*.
 - Weight is the same for every shape, so contact patterns do not make a shape more exposed *(design)*.
 - Mixed two-person homes and mixed neighbourhoods carry news across shapes [28].

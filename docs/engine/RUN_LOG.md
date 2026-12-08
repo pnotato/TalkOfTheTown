@@ -45,16 +45,17 @@ answers 200 with the full log.
 
 ## Size
 
-A full run is about 450–480 KB of compact JSON (447 KB for the startup run,
-478 KB for seed 7 above). Measured on seed 7, by field:
+A full run is about 600–630 KB of compact JSON (599 KB for the startup run,
+627 KB for seed 7 above). Measured on seed 7, by field:
 
 | Part | Bytes | Share |
 |---|---|---|
-| `rounds[].paths` | 218 KB | 46% |
-| `rounds[].events` | 169 KB | 35% |
-| `rounds[].perception`, `interest` | 48 KB | 10% |
-| `town` | 21 KB | 4% |
-| `map` | 15 KB | 3% |
+| `rounds[].events`, with the stub voice's words | 218 KB | 35% |
+| `rounds[].paths` | 218 KB | 35% |
+| `rounds[].emotions` | 92 KB | 15% |
+| `rounds[].perception`, `interest` | 48 KB | 8% |
+| `town` | 30 KB | 5% |
+| `map` | 15 KB | 2% |
 | `start`, `moments`, the rest | 2 KB | under 1% |
 
 ## Fields
@@ -188,33 +189,32 @@ no comments):
   "company": "Outrage AI Company",
   "seed": 1,
   "town": { "blobs": [
-    { "id": 0, "name": "Opal Oysterbed", "shape": "tear", "age": 50,
-      "traits": ["gullible", "charismatic"], "perception": 50, "interest": 20,
-      "familyId": -1, "homeId": 17, "neighbourhoodId": 1 }, ... ], ... },
+    { "id": 0, "name": "Elsie Elderflower", "shape": "tear", "age": 29,
+      "traits": ["skeptic", "quiet", "unconvincing"], "perception": 61, "interest": 13,
+      "familyId": -1, "homeId": 17, "neighbourhoodId": 0 }, ... ], ... },
   "map": {
     "nodes": [[0, 0], [-1.8, 0], [1.8, 0], ...],   // 1,054 nodes; node 0 is the plaza's centre
     "stand": 752,
     "ticksPerRound": 10
   },
-  "start": [25, 612, 586, 188, 663, ...],          // blob 0 starts on node 25
+  "start": [332, 440, 282, 198, 95, ...],          // blob 0 starts on node 332
   "rounds": [
     { "i": 0,
       "events": [
-        { "f": 1, "to": [52], "p": false,            // blob 1 told blob 52 in person
-          "c": 43.2, "dp": [0.6], "di": [1.2] }, ...],
-      "perception": [54.5, 51.6, 50, ...],
-      "avgPerception": 50.9, ...,
+        { "f": 29, "to": [11], "p": false,           // blob 29 told blob 11 in person
+          "c": 32.4, "dp": [-1.8], "di": [8.4] }, ...],
+      "perception": [61, 59.2, 52.8, ...],
+      "avgPerception": 48.9, ...,
       "paths": [
-        [25, 25, 25, 25, 25, 25, 32, 32, 25, 25, 7],  // blob 0: dwelling, pushed aside to 32
-                                                      // and back, then off towards a new goal
-        [612, 612, 612, 612, 612, 612, 865, 610, 864, 863, 608],
+        [332, 332, 332, 332, 332, 332, 332, 332, 332, 332, 310],  // blob 0: at home, then setting off
+        [440, 440, 440, 440, 440, 440, 440, 440, 440, 440, 440],  // blob 1: still at home
         ... ] },
     ... ],
   "moments": [
     { "id": "m0-assistant", "round": 0, "optionId": "m0-honest",
       "headline": "Outrage AI Company launches Wick, a chat assistant in beta",
       "claimed": 40, "delivered": 40, "shipped": true, "shippedRound": 8,
-      "broken": false, "credibility": 1 }, ... ],
+      "broken": false, "credibility": 1, "reached": [1, 2, 5, 7, ...] }, ... ],
   "next": null
 }
 ```
