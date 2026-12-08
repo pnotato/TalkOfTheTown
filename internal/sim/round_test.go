@@ -224,8 +224,8 @@ func TestWorkedExample(t *testing.T) {
 	st.blobs[0] = blobState{perception: 60, interest: 40, heard: 90, hasHeard: true, newsAt: 1, spark: 1, sources: map[int]bool{-1: true}}
 	st.blobs[1] = blobState{perception: 50, interest: 20, heard: 88, hasHeard: true, newsAt: 2, spark: 1, sources: map[int]bool{7: true}}
 
-	if p := st.pActive(0); math.Abs(p-0.247) > 0.001 {
-		t.Fatalf("pActive = %v, want 0.247", p)
+	if p := st.pActive(0); math.Abs(p-0.237) > 0.001 {
+		t.Fatalf("pActive = %v, want 0.237", p)
 	}
 	if p := pPost(ada); !near(p, 0.056) {
 		t.Fatalf("pPost = %v, want 0.056", p)
@@ -251,7 +251,7 @@ func TestWorkedExample(t *testing.T) {
 	for _, c := range []struct {
 		name      string
 		got, want float64
-	}{{"interest", b.interest, 55.5}, {"perception", b.perception, 50 + 0.405*22.05}, {"heard", b.heard, 89.5}} {
+	}{{"interest", b.interest, 57.75}, {"perception", b.perception, 50 + 0.405*22.05}, {"heard", b.heard, 89.5}} {
 		if !near(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
@@ -380,7 +380,7 @@ func TestDecay(t *testing.T) {
 	st := NewState(town, StubBrain{})
 	st.blobs[0].interest, st.blobs[0].perception = 50, 40
 	r := st.Step(NewRNG(1))
-	if r.Interest[0] != 38.6 || r.Perception[0] != 40.9 { // MODEL.md#decay: 50 + 0.38×(20−50), 40 + 0.03×(70−40)
+	if r.Interest[0] != 47.6 || r.Perception[0] != 40.9 { // MODEL.md#decay: 50 + 0.08×(20−50), 40 + 0.03×(70−40)
 		t.Fatalf("got interest %v perception %v", r.Interest[0], r.Perception[0])
 	}
 	for range 300 {
@@ -429,6 +429,20 @@ func TestOldNewsStirsLittleInterest(t *testing.T) {
 	}
 	if fresh, old := gain(0), gain(6); old >= fresh/2 || old <= 0 {
 		t.Errorf("interest from fresh news %.1f, from old news %.1f", fresh, old)
+	}
+}
+
+// MODEL.md#influence: people are curious about a company they no longer believe.
+func TestInterestIgnoresCredibility(t *testing.T) {
+	hear := func(credibility float64) blobState {
+		st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1)}}, StubBrain{})
+		st.Credibility = credibility
+		st.hear(0, 1, 80, 100, ChannelTalk, calmOnly)
+		return st.blobs[0]
+	}
+	trusted, not := hear(1), hear(CredFloor)
+	if trusted.interest != not.interest || trusted.perception <= not.perception {
+		t.Errorf("interest %v and %v should match; perception %v should beat %v", trusted.interest, not.interest, trusted.perception, not.perception)
 	}
 }
 

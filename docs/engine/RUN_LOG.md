@@ -91,7 +91,7 @@ A **Blob**:
 | `age` | number | Years, 0–94. Child 0–17, adult 18–64, elder 65+. |
 | `traits` | string[] | Tags: `skeptic`/`gullible`, `quiet`/`chatty`, `unconvincing`/`charismatic`, plus `family-oriented`, `recluse`, `leader`. |
 | `perception` | number | Starting opinion of the company, 50. |
-| `interest` | number | Starting interest, 20. |
+| `interest` | number | Starting interest, 0–100. |
 | `familyId` | number | Index in `families`, or −1. |
 | `homeId` | number | Index in `homes`. |
 | `neighbourhoodId` | number | Neighbourhood 0–4. |

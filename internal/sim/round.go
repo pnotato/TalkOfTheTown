@@ -23,10 +23,10 @@ const (
 
 // MODEL.md#novelty
 const (
-	NoveltyFloor = 0.08  // share of its talk a blob keeps when the news is old
-	NoveltyTau   = 2.0   // rounds for the rest to fade to 1/e
-	ShipSpark    = 0.30  // how fresh a ship is when it is just what a blob heard
-	ShipSparkGap = 0.003 // extra per point between what shipped and what it heard
+	NoveltyFloor = 0.08   // share of its talk a blob keeps when the news is old
+	NoveltyTau   = 1.9    // rounds for the rest to fade to 1/e
+	ShipSpark    = 0.25   // how fresh a ship is when it is just what a blob heard
+	ShipSparkGap = 0.0015 // extra per point between what shipped and what it heard
 )
 
 // MODEL.md#posting
@@ -107,7 +107,7 @@ const (
 
 // MODEL.md#decay
 const (
-	DecayRate        = 0.38 // interest, toward where the blob started
+	DecayRate        = 0.08 // interest, toward where the blob started
 	PerceptionReturn = 0.03 // perception, toward where the blob started: half-life 23 rounds
 )
 
@@ -370,9 +370,9 @@ func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) {
 		n := float64(len(b.sources))
 		b.heard = (b.heard*n + c) / (n + 1)
 	}
-	// Old news stirs little interest.
-	alpha = math.Min(AlphaCap, InterestRate*alpha*novelty(b.spark, s.Round-b.newsAt))
-	b.interest = clampScore(b.interest + alpha*(c-b.interest))
+	// Interest follows how exciting it sounds, believed or not, but old news stirs little.
+	rate := math.Min(AlphaCap, InterestRate*AlphaPerK*kf*novelty(b.spark, s.Round-b.newsAt))
+	b.interest = clampScore(b.interest + rate*(claimTone(c)-b.interest))
 	b.sources[sp] = true
 }
 

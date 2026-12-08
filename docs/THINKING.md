@@ -73,8 +73,8 @@ Every event then starts as soon as its dependency is written. Chains restart wit
 
 | Seed 1, first option of every story *(measured)* | |
 |---|---:|
-| Events narrated | 624 (506 talks, 66 posts, 52 scrolls) |
-| Retellings of words heard earlier the same round | 15% |
+| Events narrated | 721 (598 talks, 70 posts, 53 scrolls) |
+| Retellings of words heard earlier the same round | 18% |
 | Longest chain of retellings in one story | 6 calls |
 
 ## What the model sees
@@ -124,7 +124,7 @@ CLAUDE.md hard rule 4 caps rounds and blobs per run. The voice adds its own caps
 
 | Setting | Default | On hit |
 |---|---|---|
-| `VOICE_MAX_CALLS` | 2,500 model calls per `/api/run` (a full run needs ~650) | The rest of the run uses the stub voice |
+| `VOICE_MAX_CALLS` | 2,500 model calls per `/api/run` (a full run needs ~750) | The rest of the run uses the stub voice |
 | `VOICE_MAX_USD` | $5.00, estimated from `usage` for the server's lifetime | Every later call uses the stub voice, and the log says so |
 | `VOICE_IN_FLIGHT` | 16 requests at once | Calls queue |
 | `VOICE_TIMEOUT_SECONDS` | 30 per call, retries included | That event uses the stub |
@@ -148,18 +148,18 @@ Then run `make dev`. Each run can then use Claude, and one that asks for precomp
 
 Claude Haiku 5.5, for prompts up to 100K tokens: $0.10 per million input tokens and $0.50 per million output tokens. Cache reads cost $0.01 per million and 5-minute cache writes $0.125 per million.
 
-Per full run, seed 1 with the first option of every story: 624 calls *(measured)*, with tokens *(estimate)*:
+Per full run, seed 1 with the first option of every story: 721 calls *(measured)*, with tokens *(estimate)*:
 
 | Part | Tokens | Cost |
 |---|---:|---:|
-| Cached prefix, read on every call (~1,900 tokens each) | 1.19M | $0.01 |
-| Scenes, uncached | 0.21M | $0.02 |
-| Output (talk ~90, post ~200, scroll ~30) | 0.06M | $0.03 |
-| **Total** | | **≈ $0.06** |
+| Cached prefix, read on every call (~1,900 tokens each) | 1.37M | $0.01 |
+| Scenes, uncached | 0.24M | $0.02 |
+| Output (talk ~90, post ~200, scroll ~30) | 0.07M | $0.04 |
+| **Total** | | **≈ $0.07** |
 
 - A run with bolder choices has more talk, so allow up to about $0.10.
-- **Time:** about 650 calls at ~1.5 s each, 16 at a time, is about 1 minute for a full run *(estimate)*. `VOICE_IN_FLIGHT=32` halves that.
-- **Rate limits:** 16 in flight is about 650 requests per minute, well inside Anthropic's Start tier (4,000 requests per minute).
+- **Time:** about 750 calls at ~1.5 s each, 16 at a time, is about 1 minute for a full run *(estimate)*. `VOICE_IN_FLIGHT=32` halves that.
+- **Rate limits:** 16 in flight is about 640 requests per minute, well inside Anthropic's Start tier (4,000 requests per minute).
 - **The wait is the weak spot.** The client fetches the whole run before playing, so with a model the first play takes a while. Streaming rounds is the first next step.
 
 # Options considered

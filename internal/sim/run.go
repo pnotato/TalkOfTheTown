@@ -23,7 +23,7 @@ const (
 	UnheardWeight   = 0.5
 	GapPerception   = 0.13
 	LossWeight      = 2.0
-	ShipInterest    = 0.03
+	KeptPromise     = 0.05 // perception per point of delivered, when the promise was kept
 	BrokenThreshold = 15
 	CredPerBroken   = 0.80
 	CredFloor       = 0.30
@@ -43,8 +43,8 @@ func (s *State) ship(claimed, delivered float64) {
 		if gap < 0 {
 			loss = LossWeight * ire(s.Town.Blobs[i])
 		}
-		b.perception = clampScore(b.perception + w*GapPerception*loss*gap)
-		b.interest = clampScore(b.interest + ShipInterest*(delivered-b.interest))
+		kept := pick(claimed-delivered > BrokenThreshold, 0, KeptPromise*delivered)
+		b.perception = clampScore(b.perception + w*(GapPerception*loss*gap+kept))
 		m, rate := shipFeelings(gap, ire(s.Town.Blobs[i]), s.Broken)
 		blend(&b.feel, m, w*rate)
 		// The product is fresh news to everyone, and replaces the claim.

@@ -113,11 +113,11 @@ func TestBoldVersusHonest(t *testing.T) {
 func TestShipWorkedExample(t *testing.T) {
 	st := NewState(Town{Blobs: []Blob{{ID: 0, FamilyID: NoFamily}}}, StubBrain{})
 	st.Town.Blobs[0].Traits = []Trait{TraitGullible}
-	st.blobs[0] = blobState{perception: 58.9, interest: 55.5, heard: 89.5, hasHeard: true, sources: map[int]bool{}}
+	st.blobs[0] = blobState{perception: 58.9, interest: 57.75, heard: 89.5, hasHeard: true, sources: map[int]bool{}}
 	st.ship(90, 50)
 	b := st.blobs[0]
-	if !near(b.perception, 58.9-0.13*2*0.6*39.5) || !near(b.interest, 55.5-0.03*5.5) {
-		t.Fatalf("p=%v i=%v, want 52.7, 55.3", b.perception, b.interest)
+	if !near(b.perception, 58.9-0.13*2*0.6*39.5) || b.interest != 57.75 {
+		t.Fatalf("p=%v i=%v, want 52.7, 57.75", b.perception, b.interest)
 	}
 	if st.Broken != 1 || !near(st.Credibility, 0.80) {
 		t.Fatalf("broken=%d cred=%v", st.Broken, st.Credibility)
@@ -130,18 +130,18 @@ func TestShipTable(t *testing.T) {
 		heard              float64
 		hasHeard           bool
 		claimed, delivered float64
-		wantP, wantI       float64
+		wantP              float64
 		wantBroken         int
 	}{
-		{"gain, heard", 40, true, 50, 60, 50 + 0.13*20, 20 + 0.03*40, 0},
-		{"unheard, half weight", 0, false, 70, 50, 50 - 0.5*0.13*2*20, 20 + 0.03*30, 1},
-		{"exactly 15 not broken", 0, false, 65, 50, 50 - 0.5*0.13*2*15, 20 + 0.03*30, 0},
-		{"big let-down", 100, true, 100, 0, 50 - 0.13*2*100, 20 - 0.03*20, 1},
+		{"gain, heard", 40, true, 50, 60, 50 + 0.13*20 + 0.05*60, 0},
+		{"unheard, half weight", 0, false, 70, 50, 50 - 0.5*0.13*2*20, 1},
+		{"exactly 15 not broken", 0, false, 65, 50, 50 - 0.5*0.13*2*15 + 0.5*0.05*50, 0},
+		{"big let-down", 100, true, 100, 0, 50 - 0.13*2*100, 1},
 	} {
 		st := NewState(Town{Blobs: []Blob{{ID: 0, FamilyID: NoFamily}}}, StubBrain{})
 		st.blobs[0] = blobState{perception: 50, interest: 20, heard: c.heard, hasHeard: c.hasHeard, sources: map[int]bool{}}
 		st.ship(c.claimed, c.delivered)
-		if b := st.blobs[0]; !near(b.perception, c.wantP) || !near(b.interest, c.wantI) || st.Broken != c.wantBroken {
+		if b := st.blobs[0]; !near(b.perception, c.wantP) || b.interest != 20 || st.Broken != c.wantBroken {
 			t.Errorf("%s: p=%v i=%v broken=%d", c.name, b.perception, b.interest, st.Broken)
 		}
 	}
@@ -202,8 +202,9 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 	const seeds = 10
 	var bold, honest [MomentEvery]float64 // talks and posts per cycle round
 	var before, after float64             // talks and posts in the round before and of each new story
+	var boldInterest, honestInterest, start float64
 	var boldEnd, honestEnd, boldDown, honestDown, boldHear, honestHear float64
-	measure := func(l RunLog, acts *[MomentEvery]float64, end, down, hear *float64) {
+	measure := func(l RunLog, acts *[MomentEvery]float64, end, interest, down, hear *float64) {
 		for r, rd := range l.Rounds {
 			n := 0.0
 			for _, e := range rd.Events {
@@ -226,10 +227,14 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 			}
 		}
 		*end += l.Rounds[RunRounds-1].AvgPerception / seeds
+		*interest += l.Rounds[RunRounds-1].AvgInterest / seeds
+		for _, b := range l.Town.Blobs {
+			start += float64(b.Interest) / float64(len(l.Town.Blobs)) / (2 * seeds)
+		}
 	}
 	for seed := uint64(1); seed <= seeds; seed++ {
-		measure(mustRun(t, seed, allBold), &bold, &boldEnd, &boldDown, &boldHear)
-		measure(mustRun(t, seed, allHonest), &honest, &honestEnd, &honestDown, &honestHear)
+		measure(mustRun(t, seed, allBold), &bold, &boldEnd, &boldInterest, &boldDown, &boldHear)
+		measure(mustRun(t, seed, allHonest), &honest, &honestEnd, &honestInterest, &honestDown, &honestHear)
 	}
 	if after < 1.15*before {
 		t.Errorf("a new story should spike talk: %v acts in the round before, %v in its first", before, after)
@@ -256,6 +261,9 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 	}
 	if honestEnd < boldEnd+8 {
 		t.Errorf("final perception: honest %.1f, bold %.1f; honesty should pay", honestEnd, boldEnd)
+	}
+	if honestInterest < start+5 || boldInterest < honestInterest+1 {
+		t.Errorf("interest: start %.1f, honest end %.1f, bold end %.1f; news should build interest, and bold news more", start, honestInterest, boldInterest)
 	}
 }
 
