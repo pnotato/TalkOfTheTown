@@ -254,47 +254,77 @@ record town averages
 ```
 
 - Updates from a hearing apply at once, so a blob told something early in a round can retell it later that round *(design)*. The order is shuffled every round from the run's RNG, so no blob gets a head start.
-- Movement and the social steps do not read each other yet: walking changes no score, and partner choice does not look at positions *(design)*.
+- Talk reads where blobs stand ([#partner-choice](#partner-choice)), but walking never reads talk, scores or the player's choices *(design)*.
 
 ## Movement
 
-Between conversations the blobs wander the city on its walk graph, without ever bumping into each other.
+Between conversations the blobs walk the map on its walk graph, without ever bumping into each other. They mostly go between home and a couple of regular spots ([#habits](#habits)).
 
 | Constant | Value | Meaning | Source |
 |---|---|---|---|
 | `TicksPerRound` | 10 | movement ticks per round; each tick a blob moves at most one edge or stays put | *(design)* |
-| `WanderMinHops` | 3 | fewest hops to a new goal | *(design)* |
-| `WanderMaxHops` | 20 | most hops to a new goal | *(design)* |
-| `DwellMinTicks` | 2 | shortest stay at a goal | *(design)* |
-| `DwellMaxTicks` | 12 | longest stay at a goal (before any extra ticks, below) | *(design)* |
+| `WanderMinHops` | 3 | fewest hops to a new goal when wandering | *(design)* |
+| `WanderMaxHops` | 20 | most hops to a new goal when wandering | *(design)* |
+| `DwellMinTicks` | 2 | shortest stop on a wander ([#habits](#habits) has the longer stays) | *(design)* |
+| `DwellMaxTicks` | 12 | longest stop on a wander (before any extra ticks, below) | *(design)* |
 | `StuckTicks` | 10 | a walker that has not moved for this many ticks in a row picks a new goal (a rare backstop; see "Why step 4") | *(design)* |
 | `MinSep` | 1.2 | closest two blobs ever get, standing or moving: 2 × the blob radius 0.6 | *(design)*, `nav.DefaultParams()` |
 
 - The walk graph is the city's standing spots plus extra nodes on crosswalks and round corners ([engine/NAV_GRAPH.md](./engine/NAV_GRAPH.md)). An edge is at most 1.95 units long.
-- Goals and spawn points are only nodes that `Graph.GoalOK` accepts: standing spots in the graph's 2-core that are not pocket corners *(design)*. Other goals can wedge blobs for good ([engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)).
+- Goals and spawn points are only nodes that `Graph.GoalOK` accepts: standing spots in the graph's 2-core that are not pocket corners or pinched spur mouths *(design)*. Other goals can wedge blobs for good ([engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)).
 
 ### Movement RNG
 
 Movement draws from its own source, `NewMoveRNG(seed)` = PCG(seed, `0x6d6f7665`), the second word being `"move"` in ASCII *(design)*. It is the one exception to "all randomness comes from the run's one seeded RNG":
 
-- The social sim's draws are exactly what they were before movement existed, so movement changed no event, score or moment.
-- Movement depends on the seed only, never on the player's choices. A run with fewer choices is still an exact prefix of the full run, paths included.
+- Movement takes no draws from the social sim. Where blobs stand changes whom they talk to; picking a partner still takes one social draw.
+- Movement depends on the seed only (the town it moves is drawn from the seed too), never on the player's choices. A run with fewer choices is still an exact prefix of the full run, paths included.
 
 ### Spawn
 
 Before round 0, in this order *(design)*:
 
-1. Positions: one node per blob, distinct, uniform over the goal nodes.
-2. Tiebreaks: a random permutation of `0..n-1`, one value per blob, fixed for the run.
-3. Each blob's spawn node is its goal, so on the first tick every blob arrives and starts dwelling for a random time (step 3 below). Departures are staggered.
+1. Habits: every home's place and every blob's regular spots ([#habits](#habits)).
+2. Positions: in id order, each blob takes a free goal node within `PlaceHops` of home, uniform. If there is none it looks within twice that, and so on.
+3. Tiebreaks: a random permutation of `0..n-1`, one value per blob, fixed for the run.
+4. Each blob's spawn node is its goal, so on the first tick every blob arrives and stops for a wander's `DwellMinTicks..DwellMaxTicks`. Everyone has set off from home within about a round, staggered.
+
+### Habits
+
+People spend most of their time in a few places and keep going back to them. Blobs do the same *(design)*:
+
+| Constant | Value | Meaning | Source |
+|---|---|---|---|
+| `PlaceHops` | 3 | a blob at a place stands within this many hops of it | *(design)* |
+| `StayNeighbours` | 3 | a blob only settles on a goal node with at least this many neighbours (a *stay node*) | *(design)* |
+| `StayMinTicks` | 20 | shortest stay at home or a regular spot | *(design)* |
+| `StayMaxTicks` | 60 | longest stay at home or a regular spot | *(design)* |
+| `HangoutCount` | 8 | most gathering spots on a map | *(design)* |
+| `HangoutRoom` | 19 | stay nodes a gathering spot needs within `PlaceHops` | *(design)* |
+| `NearHangouts` | 3 | a household's regular spot is one of this many nearest its home | *(design)* |
+| `FollowAge` | 13 | under this age a blob stays with a parent | *(design)* |
+
+| Next goal | Home | A regular spot | Wander |
+|---|---|---|---|
+| Recluse | 90% (`RecluseHomePct`) | 0% (`RecluseSpotPct`) | 10% |
+| Other elder | 60% (`ElderHomePct`) | 35% (`ElderSpotPct`) | 5% |
+| Everyone else | 40% (`HomePct`) | 45% (`SpotPct`) | 15% |
+
+- **Neighbourhoods.** The map's goal nodes are split into as many equal patches as there are neighbourhoods, from the edges in: each patch is the free node furthest from the main gathering place and the free nodes nearest it, in hops. Patches depend on the map only.
+- **Homes.** Each home is a stay node of its own, drawn uniformly from its neighbourhood's patch. It is not one of the houses the scene draws: most of those are on one-lane streets or off the walkable ground.
+- **Gathering spots.** Stay nodes with room round them: the first in the main gathering place, then each time the one furthest from those picked, so long as it is more than `2 × PlaceHops` hops from all of them. They depend on the map only.
+- **Regular spots.** A household shares one, drawn from the `NearHangouts` gathering spots nearest home. Each blob has a second, drawn from all of them. Going to a regular spot picks either, evenly.
+- **Going home or to a regular spot** means a free stay node within `PlaceHops` of it, uniform. If there is none, the blob wanders instead.
+- **Children** under `FollowAge` always go to a free goal node within `PlaceHops` of a parent's current goal, and stop there as on a wander. Siblings are dealt to their parents in turn.
+- **Why stay nodes.** Most sidewalks are one lane wide, so a blob settled on one is pushed along by everyone who passes. Homes put at the drawn doors had blobs 6 or more hops from where they meant to be for 11% of their stay on the city, against under 1% on stay nodes.
 
 ### Each tick
 
 Blobs update in id order *(design)*:
 
 1. A dwelling blob counts down by 1, even if it was pushed off its node.
-2. When its count reaches 0, it picks a new goal uniformly from the goal nodes `WanderMinHops..WanderMaxHops` hops from where it stands, leaving out every other blob's goal. If none qualifies, it dwells 1 more tick and tries again.
-3. A walking blob standing on its goal starts dwelling for `DwellMinTicks..DwellMaxTicks` ticks, uniform. It dwells on that tick and the next ones, and picks a new goal on the tick its count reaches 0.
+2. When its count reaches 0, it picks a new goal by its habits ([#habits](#habits)). To wander is to pick uniformly from the goal nodes `WanderMinHops..WanderMaxHops` hops from where it stands. Every other blob's goal is always left out. If none qualifies, it dwells 1 more tick and tries again.
+3. A walking blob standing on its goal starts dwelling: for `StayMinTicks..StayMaxTicks` ticks at home or a regular spot, else `DwellMinTicks..DwellMaxTicks`, uniform. It dwells on that tick and the next ones, and picks a new goal on the tick its count reaches 0.
 4. A walking blob that has not moved for `StuckTicks` ticks in a row picks a new goal the same way as in step 2, if one qualifies, and its `ticksSinceGoal` starts again from 0. If none qualifies, it keeps its goal.
 
 Then every blob moves at once, in one PIBT planner step ([engine/PIBT.md](./engine/PIBT.md)):
@@ -302,7 +332,7 @@ Then every blob moves at once, in one PIBT planner step ([engine/PIBT.md](./engi
 - A dweller's goal is the node it is dwelling at, so it steps back if pushed off. Goals are therefore always distinct.
 - Priority: `ticksSinceGoal × 2^16 + tiebreak` for walkers, `tiebreak` for dwellers. Higher plans first and wins. A walker gains priority every tick until it arrives, which is what keeps every blob reaching its goals.
 - Guarantees each tick: no two blobs on one node, no two blobs swapping nodes, and no two blobs closer than `MinSep` at any moment of the tick.
-- Why step 4: a walker that outranks a blob it can never push would wait behind it for ever, and so would everyone queued behind it. A new goal drops its priority to the bottom, so the blob in front can move off on its own *(design)*. On the city it is a rare backstop. The walk graph has no node where a blob stepping in from one side clashes with every way out (a *trap entry*, ruled out by `CheckGraph` rule 4; see [engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)). Over seeds 1–200 step 4 fired 5 times in all, and turning it off changes no run on seeds 1–40: every blob reached at least 15 goals in a 50-round run (mean 23.3). Before trap entries were ruled out, 72 city nodes had one and step 4 fired about 14 times per run; without it, 29 of 40 seeds had a blob reach fewer than 2 goals.
+- Why step 4: a walker that outranks a blob it can never push would wait behind it for ever, and so would everyone queued behind it. A new goal drops its priority to the bottom, so the blob in front can move off on its own *(design)*. On the city it is a rare backstop. The walk graph has no node where a blob stepping in from one side clashes with every way out (a *trap entry*, ruled out by `CheckGraph` rule 4; see [engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)). Over seeds 2001–2200 step 4 fired 2 times in all on the city, 302 on the town and once on the harbour, and every blob reached at least 4 goals in a 50-round run (mean 12.4–14.6). When blobs only wandered and trap entries were not yet ruled out, 72 city nodes had one and step 4 fired about 14 times per run; without it, 29 of 40 seeds had a blob reach fewer than 2 goals.
 
 ## Announcements
 
@@ -394,7 +424,7 @@ k          = rounds since the blob's latest news
 A talking blob `a` picks one partner `b` from all blobs except itself and recluses, with weight *(design)*:
 
 ```
-w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b)
+w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b) × near(a,b)
 ```
 
 | Factor | Same | Different | Source |
@@ -404,8 +434,11 @@ w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b)
 | `shape` (same shape) | 1.5 | 1.0 | *(design)*, [20] |
 | `age` (within 10 years) | 3.0 | 1.0 | *(design)*, [50] |
 
-- Range of `w`: 1.0–36.0.
+- Range of `home × hood × shape × age`: 1.0–36.0.
 - People mostly meet people near their own age [50]. With 3.0, about half of talks are between blobs within 10 years of each other.
+- `near(a,b) = 2^(-h)`, where `h` is the hops between them on the walk graph, averaged over where the round's walk began and ended *(design)*. So a housemate (who is a neighbour too, 8× in all) counts as three hops nearer, and any other neighbour as one.
+- Nobody is out of reach: a blob with no one close by still talks to whoever is nearest. The scene shows a pair too far apart to meet as a phone call.
+- Most talks are with someone in sight: on held-out seeds 2001–2024, 79–81% are within 8 units at the end of the round, against 9–10% for a blob picked at random. 29–31% are with a housemate.
 - Partner choice is who you meet. How much you believe them is [#trust](#trust); keep them separate *(design)*.
 - Weight is the same for every shape, so contact patterns do not make a shape more exposed *(design)*.
 - Mixed two-person homes and mixed neighbourhoods carry news across shapes [28].

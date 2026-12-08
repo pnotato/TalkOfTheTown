@@ -20,7 +20,8 @@ Each round runs the same three steps, in this order
    the rest.
 2. **Movement: 10 ticks.** Every blob takes up to 10 steps round the city.
    Each step is one edge of the walk graph (at most 1.95 units) or standing
-   still. Blobs walk to a goal, wait there a while, then pick another goal.
+   still. Blobs walk to a goal (home, a regular spot or just somewhere), wait
+   there a while, then pick another goal.
    No two blobs ever share a spot, walk through each other, or come closer
    than 1.2 units (two body radii), even halfway through a step.
    ([MODEL.md#movement](../MODEL.md#movement))
@@ -28,8 +29,9 @@ Each round runs the same three steps, in this order
    decays; town averages are recorded
    ([MODEL.md#actions](../MODEL.md#actions)).
 
-Movement and the social step don't read each other yet. Walking changes no
-score, and who talks to whom doesn't depend on where blobs stand.
+The social step reads where blobs stand: they mostly talk to whoever is near
+([MODEL.md#partner-choice](../MODEL.md#partner-choice)). Movement reads nothing
+back, so paths don't depend on scores, talk or the player's choices.
 
 ## The pipeline
 
@@ -44,7 +46,7 @@ internal/sim/citymap/{city,town}.json   committed; make check fails if stale
      v
 nav.Graph                 1,054 nodes for the city; 126 for the town, plus
      |                    the hop matrix and the move-conflict table
-     |  walker (sim/walk.go): goals, dwell times, priorities
+     |  walker (sim/walk.go, habits.go): goals, dwell times, priorities
      v
 nav.Planner.Step (PIBT)   once per tick, 10 ticks per round
      |
@@ -62,11 +64,10 @@ A run is fully determined by its seed and choices. Two random sources are
 used, both seeded from the run's seed:
 
 - `NewRNG(seed)` drives the town and the social step.
-- `NewMoveRNG(seed)` drives movement only: spawn spots, goals, dwell times
-  and the planner's tie-breaks.
+- `NewMoveRNG(seed)` drives movement only: homes and regular spots, spawn
+  spots, goals, dwell times and the planner's tie-breaks.
 
-Keeping movement on its own source means adding it changed no score, and
-paths depend on the seed alone. A run with 2 choices is an exact prefix of
+Keeping movement on its own source means paths depend on the seed alone. A run with 2 choices is an exact prefix of
 the same seed's run with 5 choices, paths included
 ([MODEL.md#movement-rng](../MODEL.md#movement-rng)).
 
@@ -116,7 +117,8 @@ curl -s localhost:8080/api/run \
 |---|---|
 | `internal/sim/run.go` | `Run`: checks the choices, builds the town and the walker, plays the rounds, ships stories |
 | `internal/sim/round.go` | `State.Step`: the social step. Also the `Round` and `RunLog` structs |
-| `internal/sim/walk.go` | `walker`: spawn, goals, dwell, priorities, one round of paths. `WalkMap`, `NewMoveRNG` |
+| `internal/sim/walk.go` | `walker`: goals, dwell, priorities, one round of paths. `WalkMap`, `NewMoveRNG` |
+| `internal/sim/habits.go` | where each blob lives and likes to go, where a town's blobs spawn, and how near two blobs are (`nearness`) |
 | `internal/sim/rng.go` | `NewRNG`, the social random source |
 | `internal/sim/citymap/` | `city.json` and `Graph()`, which builds the city's walk graph once |
 | `internal/sim/nav/` | `Build` (map to graph), `Graph`, `Planner` (PIBT) |
@@ -137,9 +139,12 @@ curl -s localhost:8080/api/run \
   prefixes.
 - `TestGolden` pins one whole run byte for byte in
   `internal/sim/testdata/golden_run.json` (447 KB).
-- `TestCityWalkLiveness`: over a 50-round run on the city (seeds 1–10), every
-  blob reaches at least 16 goals; the mean is 23.3, and no walker needs step 4
-  of [MODEL.md#each-tick](../MODEL.md#each-tick).
+- `internal/sim/habits_test.go` checks the neighbourhoods, gathering spots and
+  homes on all three maps, where a blob goes next, and that talkers and
+  housemates really do end up near each other.
+- `TestMapWalkLiveness`: over a 50-round run on each map (seeds 1–5), every
+  tick keeps the rules and every blob reaches its goals: at least 5, about 12
+  to 15 on average.
 - `internal/server/runs_test.go`: file equals response, partial and unset
   `RUNS_DIR` write nothing, an unwritable folder still answers 200, names are
   sanitised, and the startup run is written.
@@ -149,10 +154,11 @@ curl -s localhost:8080/api/run \
 ## Known limits
 
 - Step 4 of [MODEL.md#each-tick](../MODEL.md#each-tick) (a walker that has
-  not moved for 10 ticks takes a new goal) is a rare backstop. It fired 5
-  times in 200 runs (seeds 1–200), once each in 5 of them, and turning it off
-  changes no result on seeds 1–40. It used to fire about 14 times per run.
-  Then 72 of the city's nodes had a trap entry: a blob stepping in from one
+  not moved for 10 ticks takes a new goal) is a backstop. Over seeds
+  2001–2200 it fired 2 times in all on the city and once on the harbour. On
+  the town, whose streets are one lane wide, it fires about 1.5 times per run
+  and the longest wait was 32 ticks. It used to fire about 14 times per run on
+  the city. Then 72 of the city's nodes had a trap entry: a blob stepping in from one
   side clashed with every way out, so whoever stood there could not be pushed
   on, and a walker behind them stalled. `CheckGraph` rule 4 now rules these
   out, and the graph builder leaves none

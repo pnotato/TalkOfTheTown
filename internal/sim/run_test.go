@@ -464,40 +464,44 @@ func TestMovementFieldsNeverNull(t *testing.T) {
 	}
 }
 
-// TestCityWalkLiveness runs the run's walker on the real city for a whole
-// run and counts goals reached. It also ends where Run's paths end, so it
-// is the same walk.
-func TestCityWalkLiveness(t *testing.T) {
-	g := cityGraph(t)
-	const ticks = RunRounds * TicksPerRound
-	lo, sum, n, regoals := math.MaxInt, 0, 0, 0
-	for seed := uint64(1); seed <= 10; seed++ {
-		w := mustWalker(t, g, TownSize, seed)
-		st := watch(t, w, ticks)
-		regoals += st.regoals
-		last := mustRun(t, seed, allHonest).Rounds[RunRounds-1].Paths
-		for b, p := range last {
-			if p[TicksPerRound] != w.at[b] {
-				t.Fatalf("seed %d blob %d: walker ends on %d, Run on %d", seed, b, w.at[b], p[TicksPerRound])
+// TestMapWalkLiveness runs the run's walker on each real map for a whole run,
+// checking every tick's rules, and counts goals reached. It also ends where
+// the run's paths end, so it is the same walk.
+func TestMapWalkLiveness(t *testing.T) {
+	const ticks, seeds = RunRounds * TicksPerRound, 5
+	for _, name := range mapNames {
+		t.Run(name, func(t *testing.T) {
+			g := mustMapGraph(t, name)
+			lo, sum, n, regoals := math.MaxInt, 0, 0, 0
+			for seed := uint64(1); seed <= seeds; seed++ {
+				w := mustTownWalker(t, g, seed)
+				st := watch(t, w, ticks)
+				regoals += st.regoals
+				last := mustRunMap(t, name, seed, allHonest).Rounds[RunRounds-1].Paths
+				for b, p := range last {
+					if p[TicksPerRound] != w.at[b] {
+						t.Fatalf("seed %d blob %d: walker ends on %d, RunMap on %d", seed, b, w.at[b], p[TicksPerRound])
+					}
+				}
+				for _, a := range st.arrivals {
+					sum += a
+					n++
+				}
+				lo = min(lo, slices.Min(st.arrivals))
 			}
-		}
-		for _, a := range st.arrivals {
-			sum += a
-			n++
-		}
-		lo = min(lo, slices.Min(st.arrivals))
-	}
-	t.Logf("goals per blob over a %d-tick run, seeds 1-10: min %d, mean %.1f; %.1f stuck walkers re-goaled per run",
-		ticks, lo, float64(sum)/float64(n), float64(regoals)/10)
-	if lo < cityMinGoals {
-		t.Fatalf("a blob reached only %d goals in a run, want >= %d", lo, cityMinGoals)
+			t.Logf("goals per blob over a %d-tick run, seeds 1-%d: min %d, mean %.1f; %.1f stuck walkers re-goaled per run",
+				ticks, seeds, lo, float64(sum)/float64(n), float64(regoals)/seeds)
+			if lo < mapMinGoals {
+				t.Fatalf("a blob reached only %d goals in a run, want >= %d", lo, mapMinGoals)
+			}
+		})
 	}
 }
 
-// cityMinGoals: every blob should finish a couple of walks per run. A walk
-// takes at most WanderMaxHops plus DwellMaxTicks unhindered, so 500 ticks
-// fit 15.
-const cityMinGoals = 2
+// mapMinGoals: every blob should finish a couple of walks per run. Over seeds
+// 2001-2200 the fewest was 4, on the town, where home can be 50 hops from a
+// regular spot and a stay lasts up to StayMaxTicks.
+const mapMinGoals = 2
 
 // BenchmarkRun is a full run; the city graph is built once, before timing.
 func BenchmarkRun(b *testing.B) {
@@ -513,7 +517,7 @@ func BenchmarkRun(b *testing.B) {
 func BenchmarkCityWalk(b *testing.B) {
 	g := cityGraph(b)
 	for b.Loop() {
-		w := mustWalker(b, g, TownSize, 1)
+		w := mustTownWalker(b, g, 1)
 		for range RunRounds {
 			w.round(TicksPerRound)
 		}

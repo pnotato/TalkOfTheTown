@@ -62,7 +62,8 @@ func roundMap(x float64) float64 {
 
 // walker moves n blobs round a walk graph per MODEL.md#movement: each walks
 // to a goal, dwells, and picks another, with a PIBT planner keeping them
-// apart. Blob i is agent i.
+// apart. Blob i is agent i. With habits, blobs mostly go home or to their
+// regular spots; without, they only wander.
 type walker struct {
 	g     *nav.Graph
 	pl    *nav.Planner
@@ -75,12 +76,35 @@ type walker struct {
 	dwell          []int // ticks of dwelling left; 0 while walking
 	still          []int // ticks in a row a walker has not moved
 
+	habits []habit // where each blob likes to be, or nil. MODEL.md#habits
+	stays  []int   // the goals a blob may settle on
+	long   []bool  // whether a blob's goal is home or a regular spot
+
+	began  []int     // node per blob when the latest round's walk began
+	halves []float64 // sqrt(1/2)^k, for nearness
+
 	taken []bool // scratch for newGoal: node -> another blob's goal
 	pick  []int  // scratch for newGoal: the candidate goals
 }
 
-// newWalker spawns n blobs on distinct goal nodes, drawing from rng.
+// newWalker spawns n blobs on distinct goal nodes, drawing from rng. They
+// have no habits: they only wander.
 func newWalker(g *nav.Graph, n int, rng *rand.Rand) (*walker, error) {
+	w, err := allocWalker(g, n, rng)
+	if err != nil {
+		return nil, err
+	}
+	// Each blob stands on its goal, so on tick 0 it arrives and starts
+	// dwelling, which staggers the departures.
+	for i, k := range rng.Perm(len(w.goals))[:n] {
+		w.at[i], w.goal[i], w.began[i] = w.goals[k], w.goals[k], w.goals[k]
+	}
+	w.shuffleTies()
+	return w, nil
+}
+
+// allocWalker returns a walker for n blobs who are not anywhere yet.
+func allocWalker(g *nav.Graph, n int, rng *rand.Rand) (*walker, error) {
 	var goals []int
 	for v := range g.NumStand {
 		if g.GoalOK(v) {
@@ -91,36 +115,44 @@ func newWalker(g *nav.Graph, n int, rng *rand.Rand) (*walker, error) {
 		return nil, fmt.Errorf("walker: %d blobs for %d goal nodes", n, len(goals))
 	}
 	w := &walker{
-		g:     g,
-		pl:    nav.NewPlanner(g, n),
-		rng:   rng,
-		goals: goals,
-		at:    make([]int, n),
-		next:  make([]int, n),
-		goal:  make([]int, n),
-		prio:  make([]uint64, n),
-		tie:   make([]uint64, n),
-		since: make([]int, n),
-		dwell: make([]int, n),
-		still: make([]int, n),
-		taken: make([]bool, g.Len()),
-		pick:  make([]int, 0, len(goals)),
+		g:      g,
+		pl:     nav.NewPlanner(g, n),
+		rng:    rng,
+		goals:  goals,
+		at:     make([]int, n),
+		next:   make([]int, n),
+		goal:   make([]int, n),
+		prio:   make([]uint64, n),
+		tie:    make([]uint64, n),
+		since:  make([]int, n),
+		dwell:  make([]int, n),
+		still:  make([]int, n),
+		long:   make([]bool, n),
+		began:  make([]int, n),
+		halves: make([]float64, 2*g.Len()),
+		taken:  make([]bool, g.Len()),
+		pick:   make([]int, 0, len(goals)),
 	}
-	// Each blob stands on its goal, so on tick 0 it arrives and starts
-	// dwelling, which staggers the departures.
-	for i, k := range rng.Perm(len(goals))[:n] {
-		w.at[i], w.goal[i] = goals[k], goals[k]
-	}
-	for i, k := range rng.Perm(n) {
-		w.tie[i] = uint64(k)
+	// Multiplied up rather than math.Exp2, which may differ between CPUs.
+	w.halves[0] = 1
+	for k := 1; k < len(w.halves); k++ {
+		w.halves[k] = w.halves[k-1] * math.Sqrt(0.5)
 	}
 	return w, nil
+}
+
+// shuffleTies draws every blob's fixed tiebreak.
+func (w *walker) shuffleTies() {
+	for i, k := range w.rng.Perm(len(w.tie)) {
+		w.tie[i] = uint64(k)
+	}
 }
 
 // round plays ticks ticks and returns each blob's path: paths[b][k] is
 // blob b's node after k ticks, so paths[b][0] is where the round starts.
 func (w *walker) round(ticks int) [][]int {
 	n, stride := len(w.at), ticks+1
+	copy(w.began, w.at)
 	flat := make([]int, n*stride)
 	paths := make([][]int, n)
 	for b := range paths {
@@ -154,7 +186,11 @@ func (w *walker) update() {
 				w.dwell[i] = 1 // nothing free in reach: try again next tick
 			}
 		case w.at[i] == w.goal[i]:
-			w.dwell[i] = DwellMinTicks + w.rng.IntN(DwellMaxTicks-DwellMinTicks+1)
+			lo, hi := DwellMinTicks, DwellMaxTicks
+			if w.long[i] {
+				lo, hi = StayMinTicks, StayMaxTicks
+			}
+			w.dwell[i] = uniform(w.rng, lo, hi)
 		case w.still[i] >= StuckTicks:
 			// Wedged behind a blob it can never push out of the way (see
 			// MODEL.md#each-tick). A new goal drops its priority to the
@@ -189,23 +225,36 @@ func (w *walker) move() {
 	w.at, w.next = w.next, w.at
 }
 
-// newGoal gives blob i a goal WanderMinHops..WanderMaxHops hops from where
-// it stands that no other blob holds, uniformly, and reports whether there
-// was one. If not, blob i is left as it was.
+// newGoal gives blob i its next goal and reports whether there was one: by
+// its habits if it has any, or else WanderMinHops..WanderMaxHops hops from
+// where it stands. If there was none, blob i's goal is left as it was.
 func (w *walker) newGoal(i int) bool {
+	w.long[i] = false
+	if w.habits != nil && w.habitGoal(i) {
+		return true
+	}
+	return w.pickGoal(i, w.goals, w.at[i], WanderMinHops, WanderMaxHops)
+}
+
+// pickGoal gives blob i one of nodes as its goal, uniformly from those lo..hi
+// hops from node c that no other blob holds, and reports whether there was
+// one. If not, blob i is left as it was.
+func (w *walker) pickGoal(i int, nodes []int, c, lo, hi int) bool {
 	for j, v := range w.goal {
-		if j != i {
+		if j != i && v >= 0 {
 			w.taken[v] = true
 		}
 	}
 	w.pick = w.pick[:0]
-	for _, v := range w.goals {
-		if h := w.g.Hops(w.at[i], v); !w.taken[v] && h >= WanderMinHops && h <= WanderMaxHops {
+	for _, v := range nodes {
+		if h := w.g.Hops(c, v); !w.taken[v] && h >= lo && h <= hi {
 			w.pick = append(w.pick, v)
 		}
 	}
 	for _, v := range w.goal {
-		w.taken[v] = false
+		if v >= 0 {
+			w.taken[v] = false
+		}
 	}
 	if len(w.pick) == 0 {
 		return false

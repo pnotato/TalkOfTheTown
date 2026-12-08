@@ -164,12 +164,13 @@ func run(cfg Config, g *nav.Graph, seed uint64, choices []string) (RunLog, error
 	town := NewTown(rng)
 	st := NewState(town, cfg.Brain)
 	st.muteGossip = cfg.MuteGossip
-	// Movement has its own RNG, so it never shifts the social draws and
-	// does not depend on the choices (MODEL.md#movement-rng).
-	walk, err := newWalker(g, len(town.Blobs), NewMoveRNG(seed))
+	// Movement has its own RNG and never reads the social sim, so it does not
+	// depend on the choices (MODEL.md#movement-rng). Talk does read positions.
+	walk, err := newTownWalker(g, town, NewMoveRNG(seed))
 	if err != nil {
 		return RunLog{}, err
 	}
+	st.near = walk.nearness
 	log := NewRunLog(seed, town)
 	log.Label, log.Company, log.Moments = a.Label, a.Company.Name, []MomentLog{}
 	// Before the loop, so a run that stops at round 0 still places the blobs.
