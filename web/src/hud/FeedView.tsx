@@ -101,7 +101,7 @@ export default function FeedView({ run, round }: { run: RunLog | null; round: nu
       </div>
 
       <p className="panel-foot">
-        Announcements are auto-picked (the first option) until the newsroom exists.
+        Announcements are as loud as the start screen set them, until the newsroom exists.
       </p>
     </>
   );

@@ -135,6 +135,85 @@ func TestRunIsNarrated(t *testing.T) {
 	}
 }
 
+func TestVoices(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		newVoice func() sim.Voice
+		want     string
+	}{
+		{"stub server", nil, "{\"ai\":false}\n"},
+		{"model server", func() sim.Voice { t.Error("listing the voices made one"); return sim.StubVoice{} }, "{\"ai\":true}\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := New(Config{MaxRounds: DefaultMaxRounds, MaxBlobs: DefaultMaxBlobs}, sim.StubBrain{}, tt.newVoice, nil)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/voices", nil))
+			if rec.Code != http.StatusOK || rec.Body.String() != tt.want {
+				t.Fatalf("status = %d, body = %q, want 200 %q", rec.Code, rec.Body, tt.want)
+			}
+		})
+	}
+}
+
+// The client picks a voice per run, but only a server that has a model can be asked for it, and
+// precomputed lines never reach it.
+func TestRunVoice(t *testing.T) {
+	const noModel = "AI-generated lines aren't available on this server. Choose the precomputed lines instead."
+	for _, tt := range []struct {
+		name     string
+		hasModel bool
+		voice    string // the request's extra fields
+		wantCode int
+		wantMade int64  // model runs constructed
+		wantErr  string // the whole message, if set
+	}{
+		{"stub server, absent", false, ``, http.StatusOK, 0, ""},
+		{"stub server, precomputed", false, `,"voice":"precomputed"`, http.StatusOK, 0, ""},
+		{"stub server, ai", false, `,"voice":"ai"`, http.StatusBadRequest, 0, noModel},
+		{"stub server, unknown", false, `,"voice":"opera"`, http.StatusBadRequest, 0, ""},
+		{"model server, absent", true, ``, http.StatusOK, 1, ""},
+		{"model server, precomputed", true, `,"voice":"precomputed"`, http.StatusOK, 0, ""},
+		{"model server, ai", true, `,"voice":"ai"`, http.StatusOK, 1, ""},
+		{"model server, unknown", true, `,"voice":"opera"`, http.StatusBadRequest, 0, ""},
+		{"model server, wrong case", true, `,"voice":"AI"`, http.StatusBadRequest, 0, ""},
+		{"model server, not a string", true, `,"voice":true`, http.StatusBadRequest, 0, ""},
+		{"model server, bad choice", true, `,"voice":"ai","map":"moon"`, http.StatusBadRequest, 0, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var made atomic.Int64
+			v := &recordVoice{}
+			var newVoice func() sim.Voice
+			if tt.hasModel {
+				newVoice = func() sim.Voice { made.Add(1); return v }
+			}
+			h := New(Config{MaxRounds: DefaultMaxRounds, MaxBlobs: DefaultMaxBlobs}, sim.StubBrain{}, newVoice, nil)
+			const run = `{"seed":42,"choices":["m0-honest"]`
+			rec := postRun(h, run+tt.voice+`}`)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantCode, rec.Body)
+			}
+			if made.Load() != tt.wantMade || (v.scenes.Load() > 0) != (tt.wantMade > 0) {
+				t.Fatalf("model runs made %d, scenes %d, want %d made", made.Load(), v.scenes.Load(), tt.wantMade)
+			}
+			if rec.Code != http.StatusOK {
+				var e struct{ Error string }
+				if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || e.Error == "" {
+					t.Fatalf("body = %q, want a JSON error", rec.Body)
+				}
+				if tt.wantErr != "" && e.Error != tt.wantErr {
+					t.Fatalf("error = %q, want %q", e.Error, tt.wantErr)
+				}
+				return
+			}
+			// Without the model, the lines are exactly a stub server's.
+			stub := postRun(newTest(), run+`}`).Body.String()
+			if same := rec.Body.String() == stub; same != (tt.wantMade == 0) {
+				t.Fatalf("stub lines = %v with %d model runs", same, tt.wantMade)
+			}
+		})
+	}
+}
+
 func TestRunTownMap(t *testing.T) {
 	rec := postRun(newTest(), `{"seed":42,"choices":[],"map":"town"}`)
 	if rec.Code != http.StatusOK {

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { bandPath, playedDomain, roundAt, stackLayers, ticks } from "./paths.ts";
+import { bandPath, roundAt, stackLayers, ticks } from "./paths.ts";
 
 describe("bandPath", () => {
   test("runs along the top, back along the bottom, and closes", () => {
@@ -37,15 +37,6 @@ describe("stackLayers", () => {
 
   test("no layers, no stack", () => {
     assert.deepEqual(stackLayers([]), []);
-  });
-});
-
-describe("playedDomain", () => {
-  test("reads only the rounds played, rounded up to a ten, at least the floor", () => {
-    assert.deepEqual(playedDomain([5, 12, 90], 1), [0, 30]);
-    assert.deepEqual(playedDomain([5, 12, 41], 2), [0, 50]);
-    assert.deepEqual(playedDomain([], 4), [0, 30]);
-    assert.deepEqual(playedDomain([120], 0), [0, 100]);
   });
 });
 

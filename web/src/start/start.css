@@ -1,0 +1,772 @@
+/*
+ * The screens before the game: cover, setup and loading. Each is a newspaper page with the same
+ * masthead and the same band across the bottom, drawn from the theme tokens in index.css.
+ */
+.front {
+  --page: clamp(16px, 2.6vw, 48px);
+  --band: clamp(76px, 11vh, 108px);
+  /* Heavy rules: solid ink in Tabloid, three hairlines' worth of the edge elsewhere. */
+  --rule: calc(var(--edge-width) * 3) solid var(--edge);
+  --ground: var(--solid);
+  --on-ground: var(--on-solid);
+  --dots: 65%;
+  /* Dots that swell towards the bottom, one tile wide; a mask, so a theme's accent prints them. */
+  --halftone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 208'%3E%3Ccircle cx='8' cy='4' r='0.7'/%3E%3Ccircle cx='0' cy='12' r='0.85'/%3E%3Ccircle cx='16' cy='12' r='0.85'/%3E%3Ccircle cx='8' cy='20' r='1.04'/%3E%3Ccircle cx='0' cy='28' r='1.24'/%3E%3Ccircle cx='16' cy='28' r='1.24'/%3E%3Ccircle cx='8' cy='36' r='1.45'/%3E%3Ccircle cx='0' cy='44' r='1.67'/%3E%3Ccircle cx='16' cy='44' r='1.67'/%3E%3Ccircle cx='8' cy='52' r='1.9'/%3E%3Ccircle cx='0' cy='60' r='2.13'/%3E%3Ccircle cx='16' cy='60' r='2.13'/%3E%3Ccircle cx='8' cy='68' r='2.37'/%3E%3Ccircle cx='0' cy='76' r='2.61'/%3E%3Ccircle cx='16' cy='76' r='2.61'/%3E%3Ccircle cx='8' cy='84' r='2.86'/%3E%3Ccircle cx='0' cy='92' r='3.11'/%3E%3Ccircle cx='16' cy='92' r='3.11'/%3E%3Ccircle cx='8' cy='100' r='3.37'/%3E%3Ccircle cx='0' cy='108' r='3.62'/%3E%3Ccircle cx='16' cy='108' r='3.62'/%3E%3Ccircle cx='8' cy='116' r='3.88'/%3E%3Ccircle cx='0' cy='124' r='4.15'/%3E%3Ccircle cx='16' cy='124' r='4.15'/%3E%3Ccircle cx='8' cy='132' r='4.41'/%3E%3Ccircle cx='0' cy='140' r='4.68'/%3E%3Ccircle cx='16' cy='140' r='4.68'/%3E%3Ccircle cx='8' cy='148' r='4.95'/%3E%3Ccircle cx='0' cy='156' r='5.22'/%3E%3Ccircle cx='16' cy='156' r='5.22'/%3E%3Ccircle cx='8' cy='164' r='5.5'/%3E%3Ccircle cx='0' cy='172' r='5.77'/%3E%3Ccircle cx='16' cy='172' r='5.77'/%3E%3Ccircle cx='8' cy='180' r='6.05'/%3E%3Ccircle cx='0' cy='188' r='6.33'/%3E%3Ccircle cx='16' cy='188' r='6.33'/%3E%3Ccircle cx='8' cy='196' r='6.62'/%3E%3Ccircle cx='0' cy='204' r='6.9'/%3E%3Ccircle cx='16' cy='204' r='6.9'/%3E%3C/svg%3E");
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden auto;
+  /* The band sticks to the bottom; focus must not scroll to a spot behind it. */
+  scroll-padding-bottom: calc(var(--band) + 16px);
+  display: flex;
+  flex-direction: column;
+  background: var(--grain), var(--glow), var(--surface);
+  color: var(--ink);
+  font:
+    15px/1.35 var(--font-ui),
+    sans-serif;
+}
+
+[data-theme="tabloid"] .front {
+  --dots: 100%;
+}
+
+/* Midnight's solid is white, which would outshine the page. */
+[data-theme="midnight"] .front {
+  --ground: var(--on-solid);
+  --on-ground: var(--solid);
+}
+
+.front .hud-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.front-masthead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin: 12px var(--page) 0;
+  padding: 7px 0 8px;
+  border-top: var(--rule);
+  border-bottom: var(--edge-width) solid var(--edge);
+}
+
+.front-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.front-brand .brand-mark {
+  width: 26px;
+  height: 26px;
+}
+
+.front-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.front-body {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--page);
+}
+
+.front-stage {
+  position: relative;
+  flex: 1;
+  min-height: 190px;
+  /* The canvas fits the stage, never the other way round. */
+  contain: size;
+  margin: 0 calc(var(--page) * -1);
+}
+
+/* The newsprint dots the blobs stand in front of. */
+.front-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: var(--dots);
+  -webkit-mask: var(--halftone) repeat-x 50% 100% / auto min(100%, 480px);
+  mask: var(--halftone) repeat-x 50% 100% / auto min(100%, 480px);
+  pointer-events: none;
+}
+
+/* The band: what comes next, and the ground the blobs stand on. */
+.front-band {
+  flex: none;
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  box-sizing: border-box;
+  min-height: var(--band);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  padding: 12px var(--page);
+  background: var(--ground);
+  color: var(--on-ground);
+}
+
+.front-band :focus-visible {
+  outline: 3px solid var(--on-ground);
+  outline-offset: 5px;
+}
+
+.front-deck {
+  margin: 0;
+  font-size: clamp(17px, 1.7vw, 26px);
+  font-weight: 500;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* The one thing to press: the playback bar's play button, grown into a headline. */
+.front-go {
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  height: calc(var(--band) - 24px);
+  padding: 0 clamp(24px, 2.6vw, 44px);
+  border: 0;
+  border-radius: var(--pill);
+  background: var(--play);
+  color: var(--on-play);
+  box-shadow:
+    var(--play-ring),
+    0 6px 18px -4px var(--play-glow),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+  font-family: var(--font-display);
+  font-size: clamp(26px, 4.6vh, 44px);
+  font-stretch: var(--display-stretch);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+  line-height: 1;
+  text-decoration: none;
+  text-transform: var(--display-case);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 140ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    filter 140ms ease;
+}
+
+.front-go:hover {
+  filter: brightness(1.06) saturate(1.1);
+  transform: scale(1.03);
+}
+
+.front-go:active {
+  transform: scale(0.97);
+}
+
+.front-back,
+.front-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.front-switch {
+  flex: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+:is(.front-back, .front-switch):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/*
+ * The poster: a headline whose lines each fill the width of the page. --line-1 and --line-2 are
+ * how wide a line sets in its own font size, measured in the theme's display face.
+ */
+.poster {
+  --line-1: 6.6;
+  --line-2: 7.16;
+  --leading: 0.92;
+  --descent: 0.16em;
+  --marker: color-mix(in srgb, var(--accent) 45%, transparent);
+  container-type: inline-size;
+  flex: none;
+  /* The poster cut at every size, or a small poster's letters set wider than measured. */
+  font-variation-settings: "opsz" 96;
+  margin: 1.6vh 0 0;
+  text-align: center;
+}
+
+[data-theme="tabloid"] .poster {
+  --line-1: 5.61;
+  --line-2: 6.39;
+  --leading: 0.8;
+  --descent: 0px;
+  --marker: var(--accent);
+}
+
+.poster:focus {
+  outline: none;
+}
+
+/* Clipped, so each line can rise into place. */
+.poster-line {
+  display: block;
+  overflow: clip;
+  margin-bottom: calc(var(--descent) * -1);
+  padding-bottom: var(--descent);
+  line-height: var(--leading);
+  white-space: nowrap;
+}
+
+.poster-line > span {
+  display: inline-block;
+}
+
+.poster-line-1 {
+  font-size: calc(min(100cqi, 169vh) / var(--line-1));
+}
+
+.poster-line-2 {
+  font-size: calc(min(100cqi, 169vh) / var(--line-2));
+}
+
+/* Small words, the way the brand sets its "of the". */
+.poster em {
+  font-size: 0.84em;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.poster-small {
+  display: inline-block;
+  margin-right: 0.12em;
+  font-size: 0.36em;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 0.86;
+  text-align: left;
+  vertical-align: 0.02em;
+}
+
+.poster-small > span {
+  display: block;
+}
+
+.poster mark {
+  padding: 0 0.06em;
+  background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 78% / 100% 46%;
+  color: inherit;
+}
+
+/* Setup */
+
+.front[data-screen="setup"] .front-body {
+  display: grid;
+  grid-template: "brief desk" auto "stage desk" 1fr / 36% minmax(0, 1fr);
+}
+
+.brief {
+  grid-area: brief;
+  padding: clamp(16px, 3.4vh, 40px) var(--page) 0 0;
+}
+
+.brief h1 {
+  margin: 0;
+  padding-bottom: 0.1em;
+  font-size: clamp(44px, min(6.4vw, 11vh), 116px);
+  line-height: 0.9;
+}
+
+.brief h1:focus {
+  outline: none;
+}
+
+.brief h2 {
+  margin: clamp(18px, 3vh, 30px) 0 clamp(8px, 1.2vh, 14px);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.steps {
+  display: grid;
+  gap: clamp(8px, 1.4vh, 14px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: clamp(16px, 1.4vw, 25px);
+  font-weight: 500;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.steps .headline-icon {
+  width: 2em;
+  height: 2em;
+}
+
+.steps .hud-icon {
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.front[data-screen="setup"] .front-stage {
+  grid-area: stage;
+  margin-right: 0;
+}
+
+.desk {
+  grid-area: desk;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 3vh, 36px);
+  padding: clamp(16px, 3.4vh, 40px) 0 clamp(16px, 3.4vh, 40px) var(--page);
+  border-left: var(--edge-width) solid var(--edge);
+}
+
+/* The rows share out whatever height is spare. */
+.desk fieldset {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 1.4vw, 22px);
+}
+
+.desk .desk-voices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.desk legend {
+  margin-bottom: clamp(6px, 1.2vh, 12px);
+  padding: 0;
+  font-size: clamp(20px, 2.9vh, 28px);
+  line-height: 1;
+}
+
+/* A choice: a scrap of paper on the desk. Picking it up squares it, lifts it and stamps it. */
+.pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(10px, 1.5vh, 16px) 16px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  box-shadow: 0 0 0 var(--edge-width) var(--edge);
+  cursor: pointer;
+  transform: rotate(var(--tilt, 0deg));
+  transition:
+    transform 180ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    box-shadow 180ms ease,
+    background 140ms ease;
+}
+
+.pick:nth-of-type(odd) {
+  --tilt: -0.7deg;
+}
+
+.pick:nth-of-type(even) {
+  --tilt: 0.6deg;
+}
+
+.pick input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.pick:not(:has(:disabled)):hover {
+  transform: translate(-2px, -3px);
+}
+
+.pick:has(:checked) {
+  background: var(--pick);
+  box-shadow:
+    0 0 0 calc(var(--edge-width) + 1px) var(--ink),
+    var(--shadow-float);
+  transform: none;
+}
+
+.pick:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 5px;
+}
+
+.pick:has(:disabled) {
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.pick:has(:disabled)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px dashed color-mix(in srgb, var(--ink) 35%, transparent);
+  border-radius: inherit;
+}
+
+.desk .desk-maps {
+  flex-grow: 3;
+}
+
+.desk-voices .pick {
+  justify-content: center;
+}
+
+.pick-title {
+  font-size: clamp(20px, 2.8vh, 26px);
+  line-height: 1.05;
+}
+
+.pick-note {
+  color: var(--ink-soft);
+  font-size: clamp(14px, 1.04vw, 19px);
+}
+
+.pick-stamp .hud-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.4;
+}
+
+.pick-stamp {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--play);
+  color: var(--on-play);
+  box-shadow: var(--play-ring);
+  opacity: 0;
+  transform: scale(1.8) rotate(20deg);
+  transition:
+    transform 180ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    opacity 120ms ease;
+}
+
+.pick:has(:checked) .pick-stamp {
+  opacity: 1;
+  transform: rotate(-8deg);
+}
+
+/* The same news, louder and louder: each tone is a clipping set in a bigger headline. */
+.desk-tones .pick {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pick-headline {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+[data-tone="honest"] .pick-headline {
+  font-size: clamp(16px, 2.2vh, 20px);
+  font-weight: 500;
+}
+
+[data-tone="upbeat"] .pick-headline {
+  font-size: clamp(24px, 3.5vh, 34px);
+}
+
+[data-tone="hyped"] .pick-headline {
+  font-size: clamp(32px, min(5.2vh, 3.1vw), 60px);
+  line-height: 0.95;
+}
+
+/* Condensed type can shout louder in the same space. */
+[data-theme="tabloid"] [data-tone="hyped"] .pick-headline {
+  font-size: clamp(38px, min(6.2vh, 3.8vw), 72px);
+  line-height: 0.84;
+}
+
+.pick-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+/* Postcards */
+.desk-maps .pick {
+  padding: 6px 6px 0;
+}
+
+.desk-maps img {
+  flex: 1;
+  width: 100%;
+  height: 0;
+  min-height: clamp(84px, 15vh, 200px);
+  object-fit: cover;
+  border-radius: calc(var(--radius-s) * 0.6);
+  background: var(--fill);
+}
+
+.desk-maps .pick-title {
+  padding: 7px 8px 8px;
+}
+
+/* Loading: over the game, which is getting ready behind it. */
+
+.front[data-screen="loading"] {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+/* The settings popover sits above everything, so it goes while the loading screen is up. */
+[inert] :popover-open {
+  display: none;
+}
+
+.front[data-screen="loading"] .poster {
+  --line-1: 7.7;
+}
+
+[data-theme="tabloid"] .front[data-screen="loading"] .poster {
+  --line-1: 6.6;
+}
+
+.loading-deck {
+  /* Clear of a serif headline's descenders. */
+  margin: clamp(22px, 2.6vw, 38px) 0 0;
+  font-size: clamp(17px, 1.7vw, 24px);
+  font-weight: 500;
+  text-align: center;
+}
+
+.press {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+}
+
+.press-status {
+  min-width: 10.5em;
+  margin: 0;
+  font-size: clamp(16px, 1.5vw, 21px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.press-track {
+  flex: 1 1 240px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  height: calc(var(--band) - 56px);
+}
+
+.press-track span {
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--on-ground) 18%, transparent);
+}
+
+.press-track [data-state="printing"] {
+  animation: printing 1s ease-in-out infinite alternate;
+}
+
+.press-track [data-state="done"] {
+  background: var(--play);
+}
+
+@keyframes printing {
+  to {
+    background: color-mix(in srgb, var(--on-ground) 55%, transparent);
+  }
+}
+
+/* The rumour. GossipStage moves the bubble; --tail-x is where the speaker's head is under it. */
+
+.gossip-bubble {
+  position: relative;
+  padding: 8px 14px 9px;
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 var(--edge-width) var(--edge),
+    var(--shadow-float);
+  color: var(--ink);
+  font-size: clamp(16px, 2.4vh, 22px);
+  font-weight: 600;
+  line-height: 1.15;
+  transform-origin: var(--tail-x, 50%) 100%;
+  animation: bubble-in 320ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* The tail: a square corner, with only its two lower edges inked. */
+.gossip-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: clamp(16px, var(--tail-x, 50%), 100% - 16px);
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: inherit;
+  box-shadow: var(--edge-width) var(--edge-width) 0 var(--edge);
+  transform: rotate(45deg);
+}
+
+/* It gets louder as it gets worse. */
+.gossip-bubble:is([data-mood="worried"], [data-mood="angry"]) {
+  font-weight: 800;
+  font-size: clamp(18px, 2.8vh, 26px);
+}
+
+.gossip-bubble[data-kind="post"] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+/* Entrance: the headline sets line by line, the marker sweeps it, the band comes up. */
+
+.poster-line > span {
+  animation: line-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.poster-line-2 > span {
+  animation-delay: 110ms;
+}
+
+@keyframes line-in {
+  from {
+    transform: translateY(120%);
+  }
+}
+
+.poster mark {
+  animation: marker 420ms 440ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+}
+
+@keyframes marker {
+  from {
+    background-size: 0% 46%;
+  }
+}
+
+.front:is([data-screen="cover"], [data-screen="loading"]) .front-go,
+.front[data-screen="loading"] .press {
+  animation: go-in 360ms 380ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+
+@keyframes go-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* Phones and other narrow windows: one column, and the page scrolls under its band. */
+@media (max-width: 860px) {
+  .front[data-screen="setup"] .front-body {
+    display: flex;
+  }
+
+  .front[data-screen="setup"] .front-stage {
+    flex: none;
+    height: 190px;
+    margin-right: calc(var(--page) * -1);
+  }
+
+  .desk {
+    gap: 24px;
+    padding: 24px 0 28px;
+    border: 0;
+  }
+
+  .front-label {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+}
+
+@media (max-width: 560px) {
+  .desk .desk-voices,
+  .desk .desk-tones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .desk-maps img {
+    min-height: 64px;
+  }
+
+  .front-band {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .front-deck {
+    display: none;
+  }
+
+  .front-go {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .front *,
+  .front *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

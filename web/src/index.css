@@ -31,8 +31,8 @@
  * Themes. Everything floating over the 3D stage is drawn from these tokens: frosted glass, ink,
  * one accent, a signature play colour, and the two score colours the meters and the chart share.
  * A theme applies to whatever carries its data-theme, so the settings can preview one in a swatch.
- * Sherbet is the default and the base the others override: milky pink glass, aubergine ink,
- * watermelon and tangerine.
+ * Tabloid is what visitors start in; Sherbet is the base the others override: milky pink glass,
+ * aubergine ink, watermelon and tangerine.
  */
 :root,
 [data-theme] {
@@ -306,7 +306,7 @@ body {
   background: var(--grain), var(--glow), var(--glass-strong);
 }
 
-/* A new theme spreads out from the swatch that chose it (see SettingsMenu); no cross-fade. */
+/* A big change spreads out from the control that made it (see hud/reveal.ts); no cross-fade. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;

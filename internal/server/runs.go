@@ -14,10 +14,11 @@ import (
 // SampleSeed is the seed of the run cmd/server writes at startup.
 const SampleSeed = 1
 
-// WriteRun writes body, the encoded l, to dir and returns the file's path.
+// WriteRun writes body, the encoded l, to dir and returns the file's path. ai says whether a
+// model wrote l's lines.
 // It creates dir if needed, and writes a temp file in dir and renames it into
 // place, so a reader never sees half a file.
-func WriteRun(dir string, l sim.RunLog, body []byte) (string, error) {
+func WriteRun(dir string, l sim.RunLog, ai bool, body []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -32,7 +33,7 @@ func WriteRun(dir string, l sim.RunLog, body []byte) (string, error) {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	path := filepath.Join(dir, runFileName(l))
+	path := filepath.Join(dir, runFileName(l, ai))
 	if err == nil {
 		err = os.Rename(f.Name(), path)
 	}
@@ -45,8 +46,9 @@ func WriteRun(dir string, l sim.RunLog, body []byte) (string, error) {
 
 // runFileName is seed-<seed>_<optionId>_..._<optionId>.json, from the log's
 // own moments. sim.Run has already checked the ids against the content; they
-// are still cut down to [A-Za-z0-9-] so a name can never leave dir.
-func runFileName(l sim.RunLog) string {
+// are still cut down to [A-Za-z0-9-] so a name can never leave dir. A run whose
+// lines a model wrote ends in _ai, so a free run never replaces a paid one.
+func runFileName(l sim.RunLog, ai bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "seed-%d", l.Seed)
 	for _, m := range l.Moments {
@@ -57,6 +59,9 @@ func runFileName(l sim.RunLog) string {
 			}
 			return '-'
 		}, m.OptionID))
+	}
+	if ai {
+		b.WriteString("_ai")
 	}
 	b.WriteString(".json")
 	return b.String()
@@ -89,5 +94,5 @@ func WriteSampleRun(dir string, brain sim.Brain) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return WriteRun(dir, l, body)
+	return WriteRun(dir, l, false, body)
 }

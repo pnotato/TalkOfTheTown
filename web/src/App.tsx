@@ -1,14 +1,15 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ArrowIcon, BrandMark } from "./hud/icons.tsx";
 import CityPage from "./pages/CityPage.tsx";
 import ShapesPage from "./pages/ShapesPage.tsx";
 import TownPage from "./pages/TownPage.tsx";
+import { DEFAULT_SETUP, type Setup, type Voice } from "./start/setup.ts";
+import StartPage from "./start/StartPage.tsx";
 
-// Pages are switched on location.hash; no router dependency. The game comes first and is the
-// default for an empty or unknown hash (including the old #/city). The sandboxes are developer
-// views, reached from the game's settings.
-const pages = [
-  { hash: "#/play", label: "Game", Page: CityPage },
+// Pages are switched on location.hash; no router dependency. The game is #/play; the cover (#/) is
+// the default for an empty or unknown hash, and #/setup comes between them. The sandboxes are
+// developer views, reached from the game's settings.
+const SANDBOXES = [
   { hash: "#/town", label: "Town map sandbox", Page: TownPage },
   { hash: "#/shapes", label: "Shapes sandbox", Page: ShapesPage },
 ];
@@ -37,16 +38,41 @@ function SandboxBar({ label }: { label: string }) {
 
 /**
  * The whole window is the stage: each page draws its scene edge to edge and floats its own
- * controls over it. The game's HUD shows the SIMULATED label; the sandboxes say they are sandboxes.
+ * controls over it. Every page shows the SIMULATED label; the sandboxes say they are sandboxes.
  */
 export default function App() {
   const hash = useSyncExternalStore(subscribeToHash, () => location.hash);
-  const current = pages.find((p) => p.hash === hash) ?? pages[0];
+  const [setup, setSetup] = useState<Setup>(DEFAULT_SETUP);
+  // Who writes the game's lines. Only pressing Start can make it the paid voice, and leaving the game
+  // ends that: a reload, a link or the Back button must never start a paid run.
+  const [voice, setVoice] = useState<Voice>("precomputed");
+  if (voice === "ai" && hash !== "#/play") setVoice("precomputed");
+  const chooseVoice = (next: Voice) => {
+    setVoice(next);
+    setSetup({ ...setup, voice: next });
+  };
+  const sandbox = SANDBOXES.find((s) => s.hash === hash);
 
   return (
     <main className="app" aria-label="Talk of the Town">
-      <current.Page />
-      {current !== pages[0] && <SandboxBar label={current.label} />}
+      {sandbox ? (
+        <>
+          <sandbox.Page />
+          <SandboxBar label={sandbox.label} />
+        </>
+      ) : hash === "#/play" ? (
+        <CityPage setup={{ ...setup, voice }} onVoice={chooseVoice} />
+      ) : (
+        <StartPage
+          screen={hash === "#/setup" ? "setup" : "cover"}
+          setup={setup}
+          onSetup={setSetup}
+          onStart={(next) => {
+            location.hash = "#/play";
+            chooseVoice(next);
+          }}
+        />
+      )}
     </main>
   );
 }

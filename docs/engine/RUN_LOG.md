@@ -25,7 +25,8 @@ override it, and an empty value turns writing off.
   Partial runs (fewer than 5 choices) are not written.
 
 File names are `seed-<seed>_<optionId>_<optionId>_..._<optionId>.json`, one
-option id per moment, in order:
+option id per moment, in order. A run whose lines a model wrote ends in
+`_ai.json`, so a precomputed run never replaces it:
 
 ```
 runs/scratch/seed-1_m0-honest_m1-modest_m2-honest_m3-modest_m4-honest.json

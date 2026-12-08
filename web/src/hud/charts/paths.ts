@@ -1,5 +1,5 @@
 // Geometry the dashboard charts share, on top of the playback bar's sparkPath and sparkArea: a band
-// between two lines, a stack of bands, a y range from the rounds played so far, and which round a
+// between two lines, a stack of bands, and which round a
 // pointer is over. Pure maths, so the tests can check it without a browser.
 import type { PulseDomain } from "../timeline.ts";
 
@@ -54,17 +54,6 @@ export function stackLayers(layers: readonly (readonly number[])[]): {
     for (let k = 0; k < length; k++) floor[k] += layer[k];
     return { lower, upper: [...floor] };
   });
-}
-
-/**
- * A y range for values[0..done]: from 0 up to the highest value played so far, rounded up to a
- * whole ten and at least `least`, at most 100. It reads only the rounds played, so it can never
- * hint at what comes later.
- */
-export function playedDomain(values: readonly number[], done: number, least = 30): PulseDomain {
-  const played = values.slice(0, Math.max(0, done + 1));
-  const top = played.length === 0 ? 0 : Math.max(...played);
-  return [0, clamp(Math.ceil(top / 10) * 10, least, 100)];
 }
 
 /** The round whose point is nearest `share` (0–1) across a chart of `total` rounds, up to `done`. */

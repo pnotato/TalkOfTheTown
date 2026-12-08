@@ -10,13 +10,14 @@ import {
   townBand,
 } from "../analytics/cohorts.ts";
 import { angerShare, EMOTION_STACK, emotionShares } from "../analytics/emotionShare.ts";
+import { storiesAt } from "../analytics/stories.ts";
 import type { RunLog } from "../generated/types.ts";
 import { capitalise } from "../inspector/inspectorModel.ts";
 import { EMOTION_MOOD, MOOD_COLOR, MOODS } from "../scene/blobMood.ts";
 import BarList from "./charts/BarList.tsx";
 import LineChart from "./charts/LineChart.tsx";
-import { playedDomain } from "./charts/paths.ts";
 import StackedArea from "./charts/StackedArea.tsx";
+import StoryRows from "./charts/StoryRows.tsx";
 import { CloseIcon } from "./icons.tsx";
 import { pulseAt, pulseSeries, roundsDoneAt } from "./timeline.ts";
 import "./dashboard.css";
@@ -111,10 +112,10 @@ function Panel({
   );
 }
 
-/** The four charts, for a run that has loaded. Reads nothing past round `done`. */
+/** The charts, for a run that has loaded. Reads nothing past round `done`. */
 function Charts({ run, done }: { run: RunLog; done: number }) {
   const total = run.rounds.length;
-  const [kind, setKind] = useState<SplitKind>("age");
+  const [kind, setKind] = useState<SplitKind>("trait");
   const [category, setCategory] = useState<TraitCategory>("credulity");
   const [metric, setMetric] = useState<Metric>("perception");
   const split: Split = kind === "trait" ? category : kind;
@@ -130,21 +131,31 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
   );
   const shares = useMemo(() => emotionShares(run), [run]);
   const anger = useMemo(() => angerShare(run), [run]);
+  const stories = useMemo(() => storiesAt(run, done), [run, done]);
   const markers = run.moments.map((m) => m.round);
+  const ships = run.moments.flatMap((m) => (m.shippedRound >= 0 ? [m.shippedRound] : []));
   const now = pulseAt(pulse, done);
   const angerNow = Math.round(anger[Math.min(done, anger.length - 1)] ?? 0);
-  const angerMeanNow = Math.round(shares.anger[Math.min(done, shares.anger.length - 1)] ?? 0);
-  const angerDomain = playedDomain(
-    anger.map((v, k) => Math.max(v, shares.anger[k] ?? 0)),
-    done,
-  );
   const at = done === 0 ? "at the start" : `after round ${done}`;
   const metricLabel = METRICS.find((m) => m.id === metric)?.label ?? metric;
 
   return (
     <div className="dash-grid">
+      {stories && (
+        <Panel
+          title="Said, heard, shipped"
+          note="Every claim is scored 0–100 for how impressive it sounds. Shading covers what the middle 80% of blobs heard. Retelling makes claims grow: that is a rule of this simulation, not a finding about real people."
+        >
+          {stories.length === 0 ? (
+            <p className="dash-state">No announcements yet.</p>
+          ) : (
+            <StoryRows stories={stories} />
+          )}
+        </Panel>
+      )}
       <Panel
         title="The town"
+        wide={!stories}
         tools={
           <span className="dash-stats">
             <span className="dash-stat dash-stat-perception">
@@ -155,9 +166,10 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
             </span>
           </span>
         }
-        note="Lines are the town average. Shading covers the middle 80% of blobs (10th to 90th percentile). Ticks mark each announcement."
+        note="Lines are the town average. Shading covers the middle 80% of blobs (10th to 90th percentile). Dashed lines mark announcements; solid lines mark when the feature shipped."
       >
         <LineChart
+          legend={false}
           caption="Town average perception and interest, out of 100, by round"
           series={[
             {
@@ -175,24 +187,7 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
           done={done}
           total={total}
           markers={markers}
-        />
-      </Panel>
-
-      <Panel
-        title="Feelings"
-        note="Each feeling's share of all the town's feelings. Feelings colour the blobs but never change a score."
-      >
-        <StackedArea
-          caption="Share of the town's feelings, in percent, by round"
-          layers={EMOTION_STACK.map((e) => ({
-            id: e,
-            label: capitalise(e),
-            values: shares[e],
-            color: `var(--mood-${EMOTION_MOOD[e]})`,
-          }))}
-          done={done}
-          total={total}
-          markers={markers}
+          ships={ships}
         />
       </Panel>
 
@@ -234,6 +229,7 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
             done={done}
             total={total}
             markers={markers}
+            ships={ships}
           />
           <BarList
             caption={`${metricLabel} ${at}`}
@@ -247,46 +243,30 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
           />
         </div>
       </Panel>
-
       <Panel
-        title="Anger"
+        title="How the town feels"
         wide
         tools={
           <span className="dash-stats">
             <span className="dash-stat">
-              <strong>{angerMeanNow}%</strong> of feelings
-            </span>
-            <span className="dash-stat">
-              <strong>{angerNow}%</strong> look angry
+              <strong>{angerNow}%</strong> of blobs look angry
             </span>
           </span>
         }
-        note="Red: anger's share of all the town's feelings. Dashed grey: blobs whose strongest feeling is anger, so they wear an angry face. Anger jumps when a feature falls short of what people heard, and lasts longer after each broken promise."
+        note="Each feeling's share of all the town's feelings. Feelings colour the blobs but never change a score."
       >
-        <LineChart
-          caption="Anger by round, in percent: anger's share of all feelings, and blobs wearing an angry face"
-          series={[
-            {
-              id: "share",
-              label: "Share of feelings",
-              values: shares.anger,
-              color: "var(--mood-angry)",
-            },
-            // Secondary: drawn faint and dashed so the steadier headline line leads.
-            {
-              id: "angry",
-              label: "Look angry",
-              values: anger,
-              color: "var(--muted)",
-              muted: true,
-            },
-          ]}
+        <StackedArea
+          caption="Share of the town's feelings, in percent, by round"
+          layers={EMOTION_STACK.map((e) => ({
+            id: e,
+            label: capitalise(e),
+            values: shares[e],
+            color: `var(--mood-${EMOTION_MOOD[e]})`,
+          }))}
           done={done}
           total={total}
-          domain={angerDomain}
-          yStep={angerDomain[1] > 50 ? 25 : 10}
-          unit="%"
           markers={markers}
+          ships={ships}
         />
       </Panel>
     </div>
@@ -340,10 +320,6 @@ export default function Dashboard({
             {run
               ? ` ${run.company} · ${done === 0 ? "before round 1" : `after round ${done} of ${total}`}`
               : null}
-          </p>
-          <p className="dash-caveat">
-            Stub brain: every retelling makes the claim a little bigger, so these patterns show the
-            stub's rules, not real people.
           </p>
         </div>
         <button

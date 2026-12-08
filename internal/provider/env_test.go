@@ -3,8 +3,6 @@ package provider
 import (
 	"strings"
 	"testing"
-
-	"talkofthetown/internal/sim"
 )
 
 func envOf(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -14,8 +12,11 @@ func TestVoiceFromEnv(t *testing.T) {
 	if err != nil || !strings.HasPrefix(desc, "stub") {
 		t.Fatalf("unset BRAIN: %q, %v", desc, err)
 	}
-	if _, ok := newVoice().(sim.StubVoice); !ok {
-		t.Fatal("unset BRAIN must give the stub voice")
+	if newVoice != nil {
+		t.Fatal("unset BRAIN must give no model-backed voice")
+	}
+	if newVoice, _, err = VoiceFromEnv(envOf(map[string]string{"BRAIN": "stub", "ANTHROPIC_API_KEY": "k"})); err != nil || newVoice != nil {
+		t.Fatalf("BRAIN=stub must give no model-backed voice, even with a key (%v)", err)
 	}
 
 	newVoice, desc, err = VoiceFromEnv(envOf(map[string]string{

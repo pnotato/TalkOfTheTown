@@ -27,6 +27,7 @@ export default function ChartFrame({
   yStep,
   unit = "",
   markers = [],
+  ships = [],
   legend = rows.length > 1,
   children,
 }: {
@@ -39,6 +40,8 @@ export default function ChartFrame({
   unit?: string;
   /** Rounds done when each announcement so far was made. */
   markers?: readonly number[];
+  /** Rounds done when each feature shipped. */
+  ships?: readonly number[];
   legend?: boolean;
   /** The SVG's marks, drawn in CHART_W × CHART_H units. */
   children: ReactNode;
@@ -84,6 +87,15 @@ export default function ChartFrame({
               <span
                 key={k}
                 className="chart-marker"
+                style={{ left: `${(k / Math.max(total, 1)) * 100}%` }}
+              />
+            ))}
+          {ships
+            .filter((k) => k < done)
+            .map((k) => (
+              <span
+                key={k}
+                className="chart-marker chart-marker-ship"
                 style={{ left: `${(k / Math.max(total, 1)) * 100}%` }}
               />
             ))}

@@ -22,7 +22,7 @@
   flex-direction: column;
   overflow: hidden;
   /* Charts need a calm ground: far less of the town shows through than through the drawer. */
-  background: var(--grain), color-mix(in srgb, var(--surface) 93%, transparent);
+  background: var(--grain), color-mix(in srgb, var(--surface) 97%, transparent);
   animation: dash-in 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
@@ -73,10 +73,6 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.dash-caveat {
-  font-style: italic;
 }
 
 .dash-body {
@@ -310,6 +306,10 @@
   pointer-events: none;
 }
 
+.chart-marker-ship {
+  border-left: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
 .chart-cross {
   position: absolute;
   top: 0;
@@ -387,6 +387,144 @@
 
 .chart-legend li[data-muted="true"] {
   color: var(--muted);
+}
+
+/* Said, heard, shipped: one row per announcement. */
+
+.stories {
+  position: relative;
+}
+
+.story-legend,
+.story-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.story-legend {
+  position: absolute;
+  top: -32px;
+  right: 0;
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+}
+
+.story-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 5px 0;
+}
+
+.story-name {
+  grid-row: 1;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-outcome,
+.story-shock {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-shock {
+  grid-area: 1 / 2;
+  text-align: right;
+}
+
+.story-shock strong {
+  color: var(--ink);
+}
+
+.story-outcome {
+  grid-area: 2 / 2;
+  min-width: 142px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.story-track {
+  grid-area: 2 / 1;
+  align-self: center;
+  position: relative;
+  height: 14px;
+  margin: 0 7px;
+}
+
+.story-track::before {
+  content: "";
+  position: absolute;
+  inset: 6px 0;
+  border-radius: 1px;
+  background: var(--fill);
+}
+
+.story-band,
+.story-gap {
+  position: absolute;
+  top: 1px;
+  height: 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--series-1) 22%, transparent);
+}
+
+.story-gap {
+  top: 6px;
+  height: 2px;
+  background: var(--ink-soft);
+}
+
+.story-mark {
+  flex: none;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.story-track .story-mark {
+  position: absolute;
+  top: 1.5px;
+  margin-left: -5.5px;
+}
+
+/* Wider than the other marks, so it still shows when one of them sits inside it. */
+.story-claimed {
+  width: 15px;
+  height: 15px;
+  border: 2px solid var(--ink);
+}
+
+.story-track .story-claimed {
+  top: -0.5px;
+  margin-left: -7.5px;
+}
+
+.story-heard {
+  background: var(--series-1);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.story-shipped {
+  border-radius: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--surface);
+  transform: rotate(45deg) scale(0.82);
 }
 
 /* The cohort bars: a real table, drawn as a list. */
@@ -478,16 +616,16 @@
 }
 
 @media (max-width: 1100px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .dash-cohorts {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 760px) {
-  .dash-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .dash-body {
     padding: 10px;
   }

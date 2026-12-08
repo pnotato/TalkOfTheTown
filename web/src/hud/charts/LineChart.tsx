@@ -18,7 +18,9 @@ export default function LineChart({
   domain = [0, 100],
   yStep = 25,
   unit,
+  legend,
   markers,
+  ships,
 }: {
   caption: string;
   series: readonly ChartRow[];
@@ -28,7 +30,10 @@ export default function LineChart({
   domain?: PulseDomain;
   yStep?: number;
   unit?: string;
+  /** False when the panel already names the lines. */
+  legend?: boolean;
   markers?: readonly number[];
+  ships?: readonly number[];
 }) {
   const end = (values: readonly number[]) => Math.min(done, values.length - 1);
   return (
@@ -40,7 +45,9 @@ export default function LineChart({
       domain={domain}
       yStep={yStep}
       unit={unit}
+      legend={legend}
       markers={markers}
+      ships={ships}
     >
       {bands.map((band) => (
         <path

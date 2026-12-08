@@ -12,6 +12,7 @@ export default function StackedArea({
   done,
   total,
   markers,
+  ships,
 }: {
   caption: string;
   /** Bottom first. */
@@ -19,6 +20,7 @@ export default function StackedArea({
   done: number;
   total: number;
   markers?: readonly number[];
+  ships?: readonly number[];
 }) {
   const stack = stackLayers(layers.map((l) => l.values));
   return (
@@ -31,6 +33,7 @@ export default function StackedArea({
       yStep={25}
       unit="%"
       markers={markers}
+      ships={ships}
     >
       {stack.map(({ lower, upper }, i) => (
         <path

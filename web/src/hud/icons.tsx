@@ -153,6 +153,14 @@ export function ArrowIcon({ direction }: { direction: "back" | "out" }) {
   );
 }
 
+export function CheckIcon() {
+  return (
+    <Icon>
+      <path d="m4.8 10.6 3.4 3.4 7-7.6" />
+    </Icon>
+  );
+}
+
 export function MegaphoneIcon() {
   return (
     <Icon>

@@ -1,8 +1,9 @@
 import { type MouseEvent, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowIcon, ShuffleIcon, SlidersIcon } from "./icons.tsx";
+import { revealFrom } from "./reveal.ts";
 import { MAPS, type MapName } from "./settings.ts";
-import { applyTheme, currentTheme, revealRadius, THEMES, type ThemeName } from "./theme.ts";
+import { applyTheme, currentTheme, THEMES, type ThemeName } from "./theme.ts";
 
 export type Connection = "pending" | "online" | "offline";
 
@@ -41,34 +42,12 @@ export default function SettingsMenu({
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeName>(currentTheme);
 
-  // The new theme spreads out in a circle from the swatch that chose it, where the browser can.
+  // The new theme spreads out from the swatch that chose it.
   function chooseTheme(next: ThemeName, event: MouseEvent<HTMLButtonElement>) {
-    const change = () => {
+    revealFrom(event.currentTarget, () => {
       flushSync(() => setTheme(next));
       applyTheme(next, true);
-    };
-    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      change();
-      return;
-    }
-    const box = event.currentTarget.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
-    const radius = revealRadius(x, y, innerWidth, innerHeight);
-    document
-      .startViewTransition(change)
-      .ready.then(() => {
-        document.documentElement.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-          {
-            duration: 600,
-            easing: "cubic-bezier(0.2, 0.8, 0.3, 1)",
-            pseudoElement: "::view-transition-new(root)",
-          },
-        );
-      })
-      // A skipped transition (another one started) has already applied the theme.
-      .catch(() => {});
+    });
   }
 
   return (
