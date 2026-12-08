@@ -280,7 +280,7 @@ func TestGoalOK(t *testing.T) {
 		why  string
 	}{
 		{5, true, "inside the grid"},
-		{3, true, "where the spur leaves"},
+		{3, false, "the only way on from 2 is into a dead-end spur"},
 		{0, false, "pocket corner"},
 		{8, false, "pocket corner on the last row"},
 		{13, false, "dead-end spur"},
@@ -290,6 +290,11 @@ func TestGoalOK(t *testing.T) {
 		if got := g.GoalOK(tt.v); got != tt.want {
 			t.Errorf("GoalOK(%d) (%s) = %v, want %v", tt.v, tt.why, got, tt.want)
 		}
+	}
+	// A ring node a spur leaves from can still be cleared along the ring.
+	fx := spursFixture()
+	if !mustValidGraph(t, fx.nodes, fx.kinds, fx.edges).GoalOK(0) {
+		t.Error("GoalOK(0) on the ring with spurs = false, want true")
 	}
 }
 
