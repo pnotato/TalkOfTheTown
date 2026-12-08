@@ -66,16 +66,16 @@ POST /api/run {seed, choices, voice}
 ## Scheduling the telephone game
 
 A retelling can't be written until the words it repeats exist. `Narrate` walks the run once, in the order the sim played it, and gives each event at most one dependency:
-- **A talk or post** depends on the event its teller last heard the story from. If there is none, the teller heard it from the company, and the company's announcement is the source.
+- **A talk or post** depends on the event its teller last heard the story from. If there is none, the teller heard it from the company, and the company's announcement is the source. From the ship on, what came before no longer counts: the teller has seen the product for themselves.
 - **A scroll** depends on the post it read.
 
 Every event then starts as soon as its dependency is written. Chains restart with each story, so a run is only as slow as its longest chain of retellings, not its number of rounds:
 
 | Seed 1, first option of every story *(measured)* | |
 |---|---:|
-| Events narrated | 1,972 (1,240 talks, 484 posts, 248 scrolls) |
-| Retellings of words heard earlier the same round | 38% |
-| Longest chain of retellings in one story | 18 calls |
+| Events narrated | 624 (506 talks, 66 posts, 52 scrolls) |
+| Retellings of words heard earlier the same round | 15% |
+| Longest chain of retellings in one story | 6 calls |
 
 ## What the model sees
 
@@ -124,7 +124,7 @@ CLAUDE.md hard rule 4 caps rounds and blobs per run. The voice adds its own caps
 
 | Setting | Default | On hit |
 |---|---|---|
-| `VOICE_MAX_CALLS` | 2,500 model calls per `/api/run` (a full run needs ~2,000) | The rest of the run uses the stub voice |
+| `VOICE_MAX_CALLS` | 2,500 model calls per `/api/run` (a full run needs ~650) | The rest of the run uses the stub voice |
 | `VOICE_MAX_USD` | $5.00, estimated from `usage` for the server's lifetime | Every later call uses the stub voice, and the log says so |
 | `VOICE_IN_FLIGHT` | 16 requests at once | Calls queue |
 | `VOICE_TIMEOUT_SECONDS` | 30 per call, retries included | That event uses the stub |
@@ -148,19 +148,19 @@ Then run `make dev`. Each run can then use Claude, and one that asks for precomp
 
 Claude Haiku 5.5, for prompts up to 100K tokens: $0.10 per million input tokens and $0.50 per million output tokens. Cache reads cost $0.01 per million and 5-minute cache writes $0.125 per million.
 
-Per full run, seed 1 with the first option of every story: 1,972 calls *(measured)*, with tokens *(estimate)*:
+Per full run, seed 1 with the first option of every story: 624 calls *(measured)*, with tokens *(estimate)*:
 
 | Part | Tokens | Cost |
 |---|---:|---:|
-| Cached prefix, read on every call (~1,850 tokens each) | 3.65M | $0.04 |
-| Scenes, uncached | 0.81M | $0.08 |
-| Output (talk ~90, post ~220, scroll ~30) | 0.23M | $0.11 |
-| **Total** | | **≈ $0.23** |
+| Cached prefix, read on every call (~1,900 tokens each) | 1.19M | $0.01 |
+| Scenes, uncached | 0.21M | $0.02 |
+| Output (talk ~90, post ~200, scroll ~30) | 0.06M | $0.03 |
+| **Total** | | **≈ $0.06** |
 
-- **Without caching** it would be about $0.56. A run with bolder choices has more posts, so allow up to about $0.50.
-- **Time:** about 2,000 calls at ~1.5 s each, 16 at a time, is about 3 minutes for a full run, and about 40 s for each 10-round chunk the client asks for *(estimate)*. `VOICE_IN_FLIGHT=32` halves that. The longest chain (18 calls) never binds.
-- **Rate limits:** 16 in flight is about 650 requests per minute, about 270K uncached input tokens per minute and about 75K output tokens per minute. That's well inside Anthropic's Start tier (4,000 requests, 2M input tokens and 400K output tokens per minute). Cache reads don't count towards the input limit.
-- **The wait is the weak spot.** The client fetches the whole run before playing, so with a model the first play takes minutes. Streaming rounds is the first next step.
+- A run with bolder choices has more talk, so allow up to about $0.10.
+- **Time:** about 650 calls at ~1.5 s each, 16 at a time, is about 1 minute for a full run *(estimate)*. `VOICE_IN_FLIGHT=32` halves that.
+- **Rate limits:** 16 in flight is about 650 requests per minute, well inside Anthropic's Start tier (4,000 requests per minute).
+- **The wait is the weak spot.** The client fetches the whole run before playing, so with a model the first play takes a while. Streaming rounds is the first next step.
 
 # Options considered
 

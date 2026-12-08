@@ -306,6 +306,16 @@ func TestSceneText(t *testing.T) {
 	}
 }
 
+// After a ship, a speaker who has heard nothing about the product since has seen it for themselves.
+func TestSceneTextProductSource(t *testing.T) {
+	s := talkScene()
+	s.Story.Shipped = true
+	s.Source = sim.Source{Product: true, From: s.Company, Round: 8}
+	if text := sceneText(s); !strings.Contains(text, "Bob Pickle has seen what actually shipped.") {
+		t.Errorf("scene text lacks the product:\n%s", text)
+	}
+}
+
 func TestClip(t *testing.T) {
 	if got := clip("  héllo wörld  ", 7); got != "héllo…" {
 		t.Fatalf("clip = %q", got)
