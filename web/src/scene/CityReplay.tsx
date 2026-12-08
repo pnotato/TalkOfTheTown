@@ -53,10 +53,11 @@ interface Props {
  *
  * One playhead, in ticks, moves every blob: each frame it writes every blob's spot and heading
  * into that blob's `drive`, all at the same moment of the same tick. When the sim has a blob
- * talking to another (rounds[].events), the pair walks to two neighbouring hex cells and talks
- * there for the latter part of the round (conversations.ts), because the sim's wander can leave
- * partners across the city. Everyone else walks the sim's path, and a blob leaving a conversation
- * eases back onto it, so the walk keeps the spacing the sim guaranteed wherever it is shown.
+ * talking to another (rounds[].events), the pair goes to two neighbouring hex cells and talks
+ * there for the latter part of the round; a pair too far apart to meet talks by phone instead
+ * (conversations.ts). Everyone else walks the sim's path, where the sim keeps blobs apart. A blob
+ * going to a conversation, or easing back onto its path after one, moves in a straight line the
+ * sim knows nothing about, so it can brush past others or cut a corner.
  * Playing again after the end starts from the beginning. Reduced motion steps from tick to tick
  * instead of walking.
  */
@@ -93,15 +94,16 @@ export const CityReplay = memo(function CityReplay({
   const moods = useMemo(() => run.town.blobs.map((_, b) => moodAt(run, b, done)), [run, done]);
   // Which pairs meet on adjacent hex cells this round, and where everyone starts it.
   const staging = useMemo(() => stageRun(run), [run]);
-  // Blobs posting or scrolling this round, so the phone is out: their events say who they are.
+  // Blobs posting, scrolling or on a call this round, so the phone is out.
   const phones = useMemo(
     () =>
-      run.rounds.map((round) => {
+      run.rounds.map((round, r) => {
         const shown = new Set<number>();
         for (const event of round.events) if (event.p || event.s) shown.add(event.f);
+        staging[r].blobs.forEach((blob, b) => blob.call && shown.add(b));
         return shown;
       }),
-    [run],
+    [run, staging],
   );
   const [shownRound, setShownRound] = useState(0);
   // The speakers this round, so their speech bubbles are mounted; frames decide when they show.
@@ -110,6 +112,7 @@ export const CityReplay = memo(function CityReplay({
     for (const conversation of staging[shownRound]?.conversations ?? []) {
       speaking.add(conversation.speaker);
     }
+    staging[shownRound]?.blobs.forEach((blob, b) => blob.call === "speaker" && speaking.add(b));
     return speaking;
   }, [staging, shownRound]);
 
@@ -169,7 +172,7 @@ export const CityReplay = memo(function CityReplay({
         const back = reduceMotion ? 1 : smooth(Math.min(frac / CATCH_UP_FRACTION, 1));
         drive.x = from.x + (simAt.x - from.x) * back;
         drive.z = from.z + (simAt.z - from.z) * back;
-        drive.talking = false;
+        drive.talking = blob?.call === "speaker" && frac >= MEET_FRACTION;
         drive.pose = phone ? "phone" : "idle";
         const heading = headingAt(run, b, t);
         if (heading !== null) drive.yaw = heading;

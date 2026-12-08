@@ -2,6 +2,8 @@
 // (rounds[].events); the scene decides where they stand for it. Each in-person pair is given two
 // neighbouring hex cells — one each — near the pair's midpoint, so both walk a similar distance,
 // and the pair walks there over the first part of the round and talks on those cells for the rest.
+// The sim has blobs talk to whoever is near (docs/MODEL.md#partner-choice), so that walk is short.
+// Now and then the nearest is far off; those two talk by phone and nobody crosses town for it.
 //
 // Everything here is pure and deterministic from the RunLog, so the same run always looks the
 // same (issue #18: meeting spots derived from the run, not invented). No three.js, so the tests
@@ -21,6 +23,9 @@ export const MEET_FRACTION = 0.55;
  * to catch up; this keeps that catch-up continuous instead of a jump.
  */
 export const CATCH_UP_FRACTION = 0.5;
+
+/** A pair further apart than this at the start of the round talks by phone instead of meeting. */
+export const CALL_DISTANCE = 12;
 
 /** One staged in-person conversation. Node indices index the run's `map.nodes`. */
 export interface Conversation {
@@ -49,11 +54,13 @@ export interface BlobStage {
   from: Point;
   /** Its conversation this round, or null when it just walks the sim's path. */
   role: ConversationRole | null;
+  /** Its side of a phone call this round, which it makes as it walks the sim's path. */
+  call: "speaker" | "listener" | null;
   /** Its display position at the end of the round. */
   end: Point;
 }
 
-/** One round's staging: the conversations, and every blob's start and role. */
+/** One round's staging: the conversations, and every blob's start, role and call. */
 export interface RoundStaging {
   conversations: Conversation[];
   blobs: BlobStage[];
@@ -107,7 +114,7 @@ interface Placement {
 function nearestPair(
   pairs: readonly [number, number][],
   nodes: readonly number[][],
-  used: Uint8Array,
+  used: Int32Array,
   speaker: Point,
   listener: Point,
 ): Placement | null {
@@ -155,9 +162,19 @@ function planRound(
   const nodes = run.map.nodes;
   const events = run.rounds[round].events;
   const count = run.town.blobs.length;
+  const paths = run.rounds[round].paths;
   const roles: (ConversationRole | null)[] = new Array(count).fill(null);
+  const calls: BlobStage["call"][] = new Array(count).fill(null);
   const claimed = new Uint8Array(count);
-  const used = new Uint8Array(nodes.length);
+
+  // How many times each cell is stood on while pairs talk: by a pair, or by a blob walking past on
+  // its path. A pair only takes cells nobody else uses, so it never talks inside another blob.
+  const used = new Int32Array(nodes.length);
+  const firstTalkTick = Math.floor(MEET_FRACTION * run.map.ticksPerRound);
+  const walks = (b: number, by: 1 | -1) => {
+    for (let k = firstTalkTick; k < paths[b].length; k++) used[paths[b][k]] += by;
+  };
+  for (let b = 0; b < count; b++) walks(b, 1);
 
   // A blob who posts or scrolls this round acts alone, so it must not be pulled into a
   // conversation as well.
@@ -179,10 +196,25 @@ function planRound(
     ) {
       continue;
     }
-    const placement = nearestPair(pairs, nodes, used, from[speaker], from[listener]);
-    if (!placement) continue;
-    used[placement.speakerNode] = 1;
-    used[placement.listenerNode] = 1;
+    const [a, b] = [from[speaker], from[listener]];
+    if (squaredDistance(a.x, a.z, b.x, b.z) > CALL_DISTANCE * CALL_DISTANCE) {
+      claimed[speaker] = 1;
+      claimed[listener] = 1;
+      calls[speaker] = "speaker";
+      calls[listener] = "listener";
+      continue;
+    }
+    // Neither walks its path this round if they meet, so their own steps are not in the way.
+    walks(speaker, -1);
+    walks(listener, -1);
+    const placement = nearestPair(pairs, nodes, used, a, b);
+    if (!placement) {
+      walks(speaker, 1);
+      walks(listener, 1);
+      continue;
+    }
+    used[placement.speakerNode] += 1;
+    used[placement.listenerNode] += 1;
     claimed[speaker] = 1;
     claimed[listener] = 1;
     roles[speaker] = { speaker: true, partner: listener, node: placement.speakerNode };
@@ -198,9 +230,9 @@ function planRound(
   const blobs: BlobStage[] = [];
   for (let b = 0; b < count; b++) {
     const role = roles[b];
-    const path = run.rounds[round].paths[b];
+    const path = paths[b];
     const end = role ? nodePoint(nodes, role.node) : nodePoint(nodes, path[path.length - 1]);
-    blobs.push({ from: from[b], role, end });
+    blobs.push({ from: from[b], role, call: calls[b], end });
   }
   return { conversations, blobs };
 }
