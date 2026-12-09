@@ -73,9 +73,9 @@ Every event then starts as soon as its dependency is written. Chains restart wit
 
 | Seed 1, first option of every story *(measured)* | |
 |---|---:|
-| Events narrated | 681 (554 talks, 70 posts, 57 scrolls) |
-| Retellings of words heard earlier the same round | 21% |
-| Longest chain of retellings in one story | 7 calls |
+| Events narrated | 624 (496 talks, 70 posts, 58 scrolls) |
+| Retellings of words heard earlier the same round | 22% |
+| Longest chain of retellings in one story | 6 calls |
 
 ## What the model sees
 

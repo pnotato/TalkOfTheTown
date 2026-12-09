@@ -438,7 +438,7 @@ w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b) × near(a,b)
 - People mostly meet people near their own age [50]. With 3.0, about half of talks are between blobs within 10 years of each other.
 - `near(a,b) = 2^(-h)`, where `h` is the hops between them on the walk graph, averaged over where the round's walk began and ended *(design)*. So a housemate (who is a neighbour too, 6× in all) counts as two to three hops nearer, and any other neighbour as one.
 - Nobody is out of reach: a blob with no one close by still talks to whoever is nearest. The scene shows a pair too far apart to meet as a phone call.
-- Most talks are with someone in sight: on seeds 4001–4024, 78–81% are within 8 units at the end of the round, against 9–10% for a blob picked at random. 29–31% are with a housemate.
+- Most talks are with someone in sight: on seeds 8001–8024, 79–80% are within 8 units at the end of the round, against 9–11% for a blob picked at random. About 30% are with a housemate.
 - Partner choice is who you meet. How much you believe them is [#trust](#trust); keep them separate *(design)*.
 - Weight is the same for every shape, so contact patterns do not make a shape more exposed *(design)*.
 - Mixed two-person homes and mixed neighbourhoods carry news across shapes [28].
@@ -742,11 +742,11 @@ Mean of seeds 1–10, stub brain, measured by `TestBrokenPromisesSpreadRage`, wh
 
 | Strategy (all 5 stories) | Check | Target | Measured |
 |---|---|---|---|
-| Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 16 |
-| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 36 |
-| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 4.7 |
-| Bold | top blob anger, round 10 | ≥ 50% | 54.0% |
-| Bold | town average anger at round 19 > at round 9 | true (it builds up) | 24 > 15 |
+| Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 19 |
+| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 34 |
+| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 4.2 |
+| Bold | top blob anger, round 10 | ≥ 50% | 55.6% |
+| Bold | town average anger at round 19 > at round 9 | true (it builds up) | 22 > 17 |
 | Bold | skeptics' average anger ÷ gullible blobs' average anger, round 10 | ≥ 2.0 | 2.5 |
 | Honest | blobs showing red, any round | ≤ 5 of 100 | 4 |
 | Any | every share in 0–100, mix adds up to 100 (±0.01), every round | always | yes |
@@ -844,7 +844,7 @@ T1–T6a were measured for this project from Google Trends Canada, on 21 real pr
 | X1 | % of conversations within 10 years of age | 40–60 | 48 | |
 | X2 | % of conversations between housemates | 12–32 | 29 | |
 
-- Measured on seeds 1–100, on which the constants were tuned, walking the city, with blobs likelier to talk to whoever is near (the movement change that follows this one; without it T6a, F3 and F5 miss narrowly).
+- Measured on seeds 1–100, walking the city. The constants were tuned on these seeds, over about 250 settings, so every line passes here by construction and some only just. See [#held-out-seeds](#held-out-seeds) for seeds they were not tuned on.
 - T4 leaves the ship out by letting rounds 8–9 carry on fading at the rate of rounds 4–7.
 - T2 and T3 describe talk in the town, not the novelty rule's own numbers: many blobs hear the story late, which stretches the curve.
 - `TestRunsBehaveLikeTowns` guards the shape with wide margins on every `go test`.
@@ -875,7 +875,7 @@ These make a good game. No data sets them: nothing we found measures how high a 
 
 ## Sanity check
 
-The Go engine, seeds 1–100, stub brain, walking the city, with blobs likelier to talk to whoever is near (the movement change that follows this one; without it T6a, F3 and F5 miss narrowly). Town average perception / interest, mean over seeds:
+The Go engine, seeds 1–100, stub brain, walking the city. Town average perception / interest, mean over seeds:
 
 | Strategy (all 5 stories) | Start | Round 1 | Round 8 | Round 10 | Round 50 |
 |---|---|---|---|---|---|
@@ -889,6 +889,19 @@ The Go engine, seeds 1–100, stub brain, walking the city, with blobs likelier 
 - Bold gets more talk and interest at first, and loses perception at each ship. Honest and modest win trust slowly and keep it.
 - Hype wins interest early. By the end the town has stopped believing the company, its interest has come back to the level of the honest one, and its perception is far lower.
 - These are checks on the model, not predictions about a real company.
+
+### Held-out seeds
+
+The constants were tuned on seeds 1–100, over about 250 settings. Seeds 7001–7100 were then run once, walking the city, and nothing was changed afterwards. Every line passes but two, both by a little:
+
+- T11: a bold story shrinks by 2.07 points a retelling, against a limit of 2.
+- F5: in the worst story, 13.6 honest blobs show a feeling just before the ship, against at least 15.
+
+On seeds 1–100, walking the town or the harbour instead, the same F5 line misses (13.8 and 14.4), and so does T7: in a story's first four rounds bold gets just under 1.02 times the honest talk on the town and 1.00 times on the harbour, against at least 1.02. Bold still wins on interest there (1.11 and 1.10 times). Every other line passes on both maps.
+
+A few lines sit near their limits on every set of seeds: T7, T11, T14 and F1b–F5. Expect them to flip either way when anything changes.
+
+Drift shrinks bold stories. A bold claim sits near 100, so a gullible teller has little room to blow it up while a skeptic can cut it a lot. So, for now, drift makes hype look a little better than it should: without drift, bold would end near 25 instead of 31, and honest near 64 instead of 60 ([#what-gossip-does](#what-gossip-does)).
 
 ### What gossip does
 

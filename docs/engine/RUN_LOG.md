@@ -45,12 +45,12 @@ answers 200 with the full log.
 
 ## Size
 
-A full run is about 600–630 KB of compact JSON (599 KB for the startup run,
-627 KB for seed 7 above). Measured on seed 7, by field:
+A full run is about 560–630 KB of compact JSON (560 KB for the startup run,
+628 KB for seed 7 above). Measured on seed 7, by field:
 
 | Part | Bytes | Share |
 |---|---|---|
-| `rounds[].events`, with the stub voice's words | 218 KB | 35% |
+| `rounds[].events`, with the stub voice's words | 219 KB | 35% |
 | `rounds[].paths` | 218 KB | 35% |
 | `rounds[].emotions` | 92 KB | 15% |
 | `rounds[].perception`, `interest` | 48 KB | 8% |
