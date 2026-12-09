@@ -1,9 +1,9 @@
-import { type MouseEvent, useId, useState } from "react";
+import { type ChangeEvent, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowIcon, ShuffleIcon, SlidersIcon } from "./icons.tsx";
 import { revealFrom } from "./reveal.ts";
 import { MAPS, type MapName } from "./settings.ts";
-import { applyTheme, currentTheme, THEMES, type ThemeName } from "./theme.ts";
+import { isDark, setDark } from "./theme.ts";
 
 export type Connection = "pending" | "online" | "offline";
 
@@ -14,7 +14,7 @@ const CONNECTION_TEXT: Record<Connection, string> = {
 };
 
 /**
- * The settings button and its popover: the look, which map the run walks, the seed, the walkable
+ * The settings button and its popover: dark mode, which map the run walks, the seed, the walkable
  * grid, the developer sandboxes and the server's status. It is a native popover, so a press outside it or
  * Escape closes it, and it sits above everything else on the page.
  */
@@ -40,13 +40,14 @@ export default function SettingsMenu({
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState<ThemeName>(currentTheme);
+  const [dark, setDarkState] = useState(isDark);
 
-  // The new theme spreads out from the swatch that chose it.
-  function chooseTheme(next: ThemeName, event: MouseEvent<HTMLButtonElement>) {
+  // The change spreads out from the switch that made it.
+  function chooseDark(event: ChangeEvent<HTMLInputElement>) {
+    const next = event.target.checked;
     revealFrom(event.currentTarget, () => {
-      flushSync(() => setTheme(next));
-      applyTheme(next, true);
+      flushSync(() => setDarkState(next));
+      setDark(next);
     });
   }
 
@@ -77,28 +78,16 @@ export default function SettingsMenu({
 
         <section className="settings-group" aria-labelledby={`${id}-look`}>
           <h3 id={`${id}-look`}>Look</h3>
-          <div className="theme-picker" role="group" aria-label="Theme">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="theme-option"
-                aria-pressed={theme === t.id}
-                onClick={(event) => chooseTheme(t.id, event)}
-              >
-                {/* Drawn in its own theme: glass, display face, play colour and score colours. */}
-                <span className="theme-swatch" data-theme={t.id} aria-hidden>
-                  <span className="swatch-type">Aa</span>
-                  <span className="swatch-play" />
-                  <span className="swatch-lines">
-                    <span />
-                    <span />
-                  </span>
-                </span>
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <label className="setting">
+            <span>Dark mode</span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={dark}
+              onChange={chooseDark}
+            />
+          </label>
         </section>
 
         <section className="settings-group" aria-labelledby={`${id}-world`}>

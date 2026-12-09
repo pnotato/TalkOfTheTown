@@ -19,7 +19,7 @@ function Icon({ children, filled = false }: { children: ReactNode; filled?: bool
   );
 }
 
-/** A smiling shape, the smallest possible expression of the game's cast, in the theme's accent. */
+/** A smiling shape, the smallest possible expression of the game's cast, in the accent colour. */
 export function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
