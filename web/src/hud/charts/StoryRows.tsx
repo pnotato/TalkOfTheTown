@@ -1,13 +1,5 @@
 import type { Story } from "../../analytics/stories.ts";
 
-function outcome({ heard, shipped }: Story): string {
-  if (!shipped) return heard ? "Not shipped yet" : "Nobody has heard it yet";
-  const points = Math.round(shipped.gap ?? 0);
-  const size = Math.abs(points);
-  if (points === 0) return "Matched what they heard";
-  return `${size} ${points < 0 ? "below" : "above"} what they heard`;
-}
-
 function Shock({ value }: { value: number }) {
   const n = Math.round(value);
   return (
@@ -18,8 +10,8 @@ function Shock({ value }: { value: number }) {
 }
 
 /**
- * One row per announcement on a 0–100 scale: a ring where the company pitched it, a dot (with the
- * middle 80% of blobs shaded) for what people heard, and a diamond for what shipped.
+ * One row per announcement on a 0–100 scale: a ring where the company pitched it, a dot for
+ * what people heard, and a diamond for what shipped.
  */
 export default function StoryRows({ stories }: { stories: readonly Story[] }) {
   return (
@@ -52,12 +44,6 @@ export default function StoryRows({ stories }: { stories: readonly Story[] }) {
               {s.shipped && <Shock value={s.shipped.shock} />}
               <span className="visually-hidden">{text}</span>
               <div className="story-track" title={text} aria-hidden>
-                {s.heard && (
-                  <span
-                    className="story-band"
-                    style={{ left: `${s.heard.p10}%`, width: `${s.heard.p90 - s.heard.p10}%` }}
-                  />
-                )}
                 {median !== undefined && end !== undefined && (
                   <span
                     className="story-gap"
@@ -75,7 +61,6 @@ export default function StoryRows({ stories }: { stories: readonly Story[] }) {
                 )}
                 <span className="story-mark story-claimed" style={{ left: `${s.claimed}%` }} />
               </div>
-              <span className="story-outcome">{outcome(s)}</span>
             </li>
           );
         })}

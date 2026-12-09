@@ -1,64 +1,20 @@
-import { type CSSProperties, type ReactNode, type RefObject, useMemo, useState } from "react";
-import {
-  cohortSeries,
-  cohorts,
-  isSmall,
-  type Metric,
-  type Split,
-  TRAIT_CATEGORIES,
-  type TraitCategory,
-  townBand,
-} from "../analytics/cohorts.ts";
-import { angerShare, EMOTION_STACK, emotionShares } from "../analytics/emotionShare.ts";
+import { type ReactNode, type RefObject, useMemo, useState } from "react";
+import type { Split } from "../analytics/cohorts.ts";
 import { storiesAt } from "../analytics/stories.ts";
 import type { RunLog } from "../generated/types.ts";
-import { capitalise } from "../inspector/inspectorModel.ts";
-import { EMOTION_MOOD, MOOD_COLOR, MOODS } from "../scene/blobMood.ts";
-import BarList from "./charts/BarList.tsx";
 import LineChart from "./charts/LineChart.tsx";
-import StackedArea from "./charts/StackedArea.tsx";
 import StoryRows from "./charts/StoryRows.tsx";
+import Demographics from "./Demographics.tsx";
 import { CloseIcon } from "./icons.tsx";
 import { pulseAt, pulseSeries, roundsDoneAt } from "./timeline.ts";
 import "./dashboard.css";
 
-// The mood colours as CSS tokens (--mood-smile … --mood-angry), from the one table the blobs wear,
-// so the charts can never drift from the town's colours.
-const MOOD_TOKENS = Object.fromEntries(
-  MOODS.map((mood) => [`--mood-${mood}`, MOOD_COLOR[mood]]),
-) as CSSProperties;
-
-const METRICS: readonly { id: Metric; label: string }[] = [
-  { id: "perception", label: "Perception" },
-  { id: "interest", label: "Interest" },
-];
-
-type SplitKind = "age" | "shape" | "trait";
-
-const SPLITS: readonly { id: SplitKind; label: string }[] = [
-  { id: "age", label: "Age band" },
+// Only credulity clearly separates blobs in test runs, so it stands for traits here.
+const SPLITS: readonly { id: Split; label: string }[] = [
+  { id: "age", label: "Age" },
   { id: "shape", label: "Shape" },
-  { id: "trait", label: "Trait" },
+  { id: "credulity", label: "Trait" },
 ];
-
-// What a reader should know about each split. Checked against 16 stub runs (8 games each of
-// all-bold and all-honest, against a label-shuffled null): only credulity separates its groups
-// clearly; socialness and persuasiveness barely do. Recluses score lower, but are few.
-const PARTITION = "Each blob is in exactly one of these groups. No tag means average on this axis.";
-const FLAT = "The lines overlap: this trait barely changes what a group thinks.";
-
-const SPLIT_NOTE: Record<Split, string> = {
-  age: "No blob under 13 posts, but they can read posts.",
-  shape:
-    "Shape sets whom a blob trusts most. Gaps between shapes are small, and change from one game to the next.",
-  credulity: PARTITION,
-  socialness: `${PARTITION} ${FLAT}`,
-  persuasiveness: `${PARTITION} ${FLAT}`,
-  special: `Groups overlap: a few blobs have two special roles, so these groups don't add up to the town. Recluses always post instead of talking.`,
-};
-
-/** The colour of categorical slot `i`, in a fixed order so a group keeps its colour. */
-const series = (i: number) => `var(--series-${i + 1})`;
 
 function Segmented<T extends string>({
   label,
@@ -89,13 +45,11 @@ function Segmented<T extends string>({
 
 function Panel({
   title,
-  note,
   wide = false,
   tools,
   children,
 }: {
   title: string;
-  note?: ReactNode;
   wide?: boolean;
   tools?: ReactNode;
   children: ReactNode;
@@ -107,7 +61,6 @@ function Panel({
         {tools}
       </header>
       {children}
-      {note && <p className="dash-note">{note}</p>}
     </section>
   );
 }
@@ -115,47 +68,17 @@ function Panel({
 /** The charts, for a run that has loaded. Reads nothing past round `done`. */
 function Charts({ run, done }: { run: RunLog; done: number }) {
   const total = run.rounds.length;
-  const [kind, setKind] = useState<SplitKind>("trait");
-  const [category, setCategory] = useState<TraitCategory>("credulity");
-  const [metric, setMetric] = useState<Metric>("perception");
-  const split: Split = kind === "trait" ? category : kind;
-
+  const [split, setSplit] = useState<Split>("age");
   const pulse = useMemo(() => pulseSeries(run), [run]);
-  const bands = useMemo(
-    () => ({ perception: townBand(run, "perception"), interest: townBand(run, "interest") }),
-    [run],
-  );
-  const groups = useMemo(
-    () => cohortSeries(run, cohorts(run.town.blobs, split), metric),
-    [run, split, metric],
-  );
-  const shares = useMemo(() => emotionShares(run), [run]);
-  const anger = useMemo(() => angerShare(run), [run]);
   const stories = useMemo(() => storiesAt(run, done), [run, done]);
-  const markers = run.moments.map((m) => m.round);
   const ships = run.moments.flatMap((m) => (m.shippedRound >= 0 ? [m.shippedRound] : []));
   const now = pulseAt(pulse, done);
-  const angerNow = Math.round(anger[Math.min(done, anger.length - 1)] ?? 0);
-  const at = done === 0 ? "at the start" : `after round ${done}`;
-  const metricLabel = METRICS.find((m) => m.id === metric)?.label ?? metric;
+  const shared = { done, total, ships };
 
   return (
     <div className="dash-grid">
-      {stories && (
-        <Panel
-          title="Said, heard, shipped"
-          note="Every claim is scored 0–100 for how impressive it sounds. Shading covers what the middle 80% of blobs heard. Retelling makes claims grow: that is a rule of this simulation, not a finding about real people."
-        >
-          {stories.length === 0 ? (
-            <p className="dash-state">No announcements yet.</p>
-          ) : (
-            <StoryRows stories={stories} />
-          )}
-        </Panel>
-      )}
       <Panel
         title="The town"
-        wide={!stories}
         tools={
           <span className="dash-stats">
             <span className="dash-stat dash-stat-perception">
@@ -164,11 +87,12 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
             <span className="dash-stat dash-stat-interest">
               Interest <strong>{now.interest}</strong>
             </span>
+            <span className="dash-stat dash-stat-ship">Shipped</span>
           </span>
         }
-        note="Lines are the town average. Shading covers the middle 80% of blobs (10th to 90th percentile). Dashed lines mark announcements; solid lines mark when the feature shipped."
       >
         <LineChart
+          {...shared}
           legend={false}
           caption="Town average perception and interest, out of 100, by round"
           series={[
@@ -180,101 +104,28 @@ function Charts({ run, done }: { run: RunLog; done: number }) {
             },
             { id: "interest", label: "Interest", values: pulse.interest, color: "var(--interest)" },
           ]}
-          bands={[
-            { id: "perception", ...bands.perception, color: "var(--perception)" },
-            { id: "interest", ...bands.interest, color: "var(--interest)" },
-          ]}
-          done={done}
-          total={total}
-          markers={markers}
-          ships={ships}
         />
       </Panel>
-
+      {stories && (
+        <Panel title="Announcements">
+          <StoryRows stories={stories} />
+        </Panel>
+      )}
       <Panel
         title="Who thinks what"
         wide
         tools={
-          <div className="dash-tools">
-            <Segmented label="Split the town by" options={SPLITS} value={kind} onChange={setKind} />
-            {kind === "trait" && (
-              <Segmented
-                label="Trait category"
-                options={TRAIT_CATEGORIES}
-                value={category}
-                onChange={setCategory}
-              />
-            )}
-            <Segmented label="Score" options={METRICS} value={metric} onChange={setMetric} />
-          </div>
+          <Segmented label="Split the town by" options={SPLITS} value={split} onChange={setSplit} />
         }
-        note={`${SPLIT_NOTE[split]} Groups under 10 blobs are greyed: one blob can swing their average.`}
       >
-        <div className="dash-cohorts">
-          <LineChart
-            caption={`Average ${metric} by ${kind === "trait" ? `${category} tag` : kind}, out of 100, by round`}
-            series={groups.flatMap((g, i) =>
-              g.n === 0
-                ? []
-                : [
-                    {
-                      id: g.id,
-                      label: isSmall(g.n) ? `${g.label} (few)` : g.label,
-                      values: g.values,
-                      color: series(i),
-                      muted: isSmall(g.n),
-                    },
-                  ],
-            )}
-            done={done}
-            total={total}
-            markers={markers}
-            ships={ships}
-          />
-          <BarList
-            caption={`${metricLabel} ${at}`}
-            rows={groups.map((g, i) => ({
-              id: g.id,
-              label: g.label,
-              value: g.n === 0 ? null : (g.values[Math.min(done, g.values.length - 1)] ?? null),
-              n: g.n,
-              color: series(i),
-            }))}
-          />
-        </div>
-      </Panel>
-      <Panel
-        title="How the town feels"
-        wide
-        tools={
-          <span className="dash-stats">
-            <span className="dash-stat">
-              <strong>{angerNow}%</strong> of blobs look angry
-            </span>
-          </span>
-        }
-        note="Each feeling's share of all the town's feelings. Feelings colour the blobs but never change a score."
-      >
-        <StackedArea
-          caption="Share of the town's feelings, in percent, by round"
-          layers={EMOTION_STACK.map((e) => ({
-            id: e,
-            label: capitalise(e),
-            values: shares[e],
-            color: `var(--mood-${EMOTION_MOOD[e]})`,
-          }))}
-          done={done}
-          total={total}
-          markers={markers}
-          ships={ships}
-        />
+        <Demographics run={run} split={split} done={done} />
       </Panel>
     </div>
   );
 }
 
 /**
- * The town's analytics, over the replay: scores, cohorts and feelings up to the round playing and
+ * The town's analytics, over the replay: scores, announcements and demographics up to the round playing and
  * never past it. It takes the RunLog as a prop and keeps no run state of its own, so it shows a
  * live game and a replayed past run alike.
  */
@@ -301,27 +152,13 @@ export default function Dashboard({
 }) {
   const total = run?.rounds.length ?? 0;
   const done = roundsDoneAt(round, ended, total);
-  const label = run?.label ?? "Simulated";
 
   return (
-    <section
-      id={id}
-      className="hud-dashboard hud-sheet"
-      aria-labelledby={`${id}-title`}
-      style={MOOD_TOKENS}
-    >
+    <section id={id} className="hud-dashboard hud-sheet" aria-labelledby={`${id}-title`}>
       <header className="dash-head">
-        <div>
-          <h2 id={`${id}-title`} className="display" ref={heading} tabIndex={-1}>
-            Analytics
-          </h2>
-          <p>
-            <span className="dash-label">{label}</span>
-            {run
-              ? ` ${run.company} · ${done === 0 ? "before round 1" : `after round ${done} of ${total}`}`
-              : null}
-          </p>
-        </div>
+        <h2 id={`${id}-title`} className="display" ref={heading} tabIndex={-1}>
+          Analytics
+        </h2>
         <button
           type="button"
           className="panel-close"
@@ -350,14 +187,7 @@ export default function Dashboard({
         ) : run.town.blobs.length === 0 || total === 0 ? (
           <p className="dash-state">This run has no blobs or rounds to chart.</p>
         ) : (
-          <>
-            {done === 0 && (
-              <p className="dash-empty" role="status">
-                No rounds have played yet. The charts fill in as the replay plays.
-              </p>
-            )}
-            <Charts run={run} done={done} />
-          </>
+          <Charts run={run} done={done} />
         )}
       </div>
     </section>

@@ -24,13 +24,6 @@ export type Split = "age" | "shape" | TraitCategory;
 
 export type TraitCategory = "credulity" | "socialness" | "persuasiveness" | "special";
 
-export const TRAIT_CATEGORIES: readonly { id: TraitCategory; label: string }[] = [
-  { id: "credulity", label: "Credulity" },
-  { id: "socialness", label: "Socialness" },
-  { id: "persuasiveness", label: "Persuasiveness" },
-  { id: "special", label: "Special" },
-];
-
 const SHAPES: readonly Shape[] = ["square", "circle", "triangle", "star", "tear", "capsule"];
 
 const CATEGORY_TAGS: Record<TraitCategory, readonly Trait[]> = {
@@ -118,24 +111,4 @@ export function cohortSeries(
 export function townMean(run: CohortRun, metric: Metric): number[] {
   if (run.town.blobs.length === 0) return [];
   return scoresByRound(run, metric).map(mean);
-}
-
-/** The `q` quantile (0–1) of `values`, interpolating between neighbours. */
-export function quantile(values: readonly number[], q: number): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = Math.min(Math.max(q, 0), 1) * (sorted.length - 1);
-  const low = Math.floor(at);
-  const high = Math.ceil(at);
-  return sorted[low] + (sorted[high] - sorted[low]) * (at - low);
-}
-
-/** How spread out the town is: the 10th and 90th percentile of `metric` per round. */
-export function townBand(run: CohortRun, metric: Metric): { low: number[]; high: number[] } {
-  if (run.town.blobs.length === 0) return { low: [], high: [] };
-  const byRound = scoresByRound(run, metric);
-  return {
-    low: byRound.map((scores) => quantile(scores, 0.1)),
-    high: byRound.map((scores) => quantile(scores, 0.9)),
-  };
 }

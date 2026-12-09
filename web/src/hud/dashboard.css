@@ -1,7 +1,6 @@
 /*
  * Analytics: a wide sheet over the town, under the top bar and above playback, so the replay can
- * keep playing while its charts grow. Colours come from the theme tokens in index.css; mood colours
- * arrive as --mood-* on the sheet itself (see Dashboard.tsx).
+ * keep playing while its charts grow. Colours come from the theme tokens in index.css.
  */
 .hud-dashboard-slot {
   position: absolute;
@@ -22,7 +21,7 @@
   flex-direction: column;
   overflow: hidden;
   /* Charts need a calm ground: far less of the town shows through than through the drawer. */
-  background: var(--grain), color-mix(in srgb, var(--surface) 97%, transparent);
+  background: var(--grain), color-mix(in srgb, var(--surface) 99%, transparent);
   animation: dash-in 240ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
@@ -39,8 +38,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 12px 10px 22px;
-  border-bottom: 1px solid var(--line);
+  padding: 14px 12px 4px 26px;
 }
 
 .dash-head h2 {
@@ -58,28 +56,11 @@
   outline-offset: 2px;
 }
 
-.dash-head p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.dash-label {
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--solid);
-  color: var(--on-solid);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .dash-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 14px 18px 18px;
+  padding: 12px 26px 20px;
   overscroll-behavior: contain;
 }
 
@@ -98,19 +79,10 @@
   margin: 0;
 }
 
-.dash-empty {
-  margin: 0 0 12px;
-  padding: 9px 12px;
-  border-radius: var(--radius-s);
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-size: 12.5px;
-}
-
 .dash-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 26px 40px;
 }
 
 .dash-panel {
@@ -118,10 +90,6 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--raised) 70%, transparent);
-  box-shadow: 0 0 0 var(--edge-width) var(--edge);
 }
 
 .dash-panel[data-wide="true"] {
@@ -129,6 +97,7 @@
 }
 
 .dash-panel-head {
+  min-height: 34px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -146,14 +115,9 @@
   text-transform: var(--display-case);
 }
 
-.dash-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .dash-stats {
   display: inline-flex;
+  align-items: baseline;
   gap: 14px;
   color: var(--muted);
   font-size: 12px;
@@ -182,18 +146,13 @@
   background: var(--interest);
 }
 
-.dash-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-
-.dash-cohorts {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);
-  gap: 18px;
-  align-items: start;
+.dash-stat-ship::before {
+  content: "";
+  display: inline-block;
+  height: 11px;
+  margin-right: 6px;
+  border-left: 1px dashed var(--muted);
+  vertical-align: -1px;
 }
 
 /* Charts. */
@@ -206,7 +165,7 @@
 .chart-body {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr);
-  grid-template-rows: 170px 18px;
+  grid-template-rows: 150px 18px;
 }
 
 .chart-y {
@@ -287,27 +246,12 @@
   opacity: 0.5;
 }
 
-.chart-band {
-  opacity: 0.16;
-}
-
-.chart-layer {
-  stroke: var(--surface);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
 .chart-marker {
   position: absolute;
   top: 0;
   bottom: 0;
   border-left: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent);
   pointer-events: none;
-}
-
-.chart-marker-ship {
-  border-left: 1.5px solid color-mix(in srgb, var(--ink) 55%, transparent);
 }
 
 .chart-cross {
@@ -435,7 +379,6 @@
   white-space: nowrap;
 }
 
-.story-outcome,
 .story-shock {
   color: var(--ink-soft);
   font-size: 11.5px;
@@ -451,15 +394,8 @@
   color: var(--ink);
 }
 
-.story-outcome {
-  grid-area: 2 / 2;
-  min-width: 142px;
-  white-space: nowrap;
-  text-align: right;
-}
-
 .story-track {
-  grid-area: 2 / 1;
+  grid-area: 2 / 1 / 3 / 3;
   align-self: center;
   position: relative;
   height: 14px;
@@ -474,16 +410,8 @@
   background: var(--fill);
 }
 
-.story-band,
 .story-gap {
   position: absolute;
-  top: 1px;
-  height: 12px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--series-1) 22%, transparent);
-}
-
-.story-gap {
   top: 6px;
   height: 2px;
   background: var(--ink-soft);
@@ -527,100 +455,109 @@
   transform: rotate(45deg) scale(0.82);
 }
 
-/* The cohort bars: a real table, drawn as a list. */
+/* Who thinks what: a row per group. */
 
-.bar-list {
+.demo {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 12.5px;
+  table-layout: fixed;
 }
 
-.bar-list caption {
-  padding-bottom: 6px;
+.demo th,
+.demo td {
+  padding: 3px 24px 3px 0;
+  text-align: left;
+}
+
+.demo tr > :last-child {
+  padding-right: 0;
+}
+
+.demo th:first-child {
+  width: 130px;
+}
+
+.demo th:nth-child(2) {
+  width: 150px;
+}
+
+.demo thead th {
   color: var(--muted);
   font-size: 11.5px;
-  font-weight: 600;
-  text-align: left;
-}
-
-.bar-list th,
-.bar-list td {
-  padding: 5px 0;
-  vertical-align: middle;
-}
-
-.bar-list tbody th {
-  padding-right: 10px;
   font-weight: 500;
-  text-align: left;
-  white-space: nowrap;
 }
 
-.bar-list tbody th .chart-key {
-  margin-right: 7px;
-  vertical-align: -1px;
+.demo tbody th {
+  font-weight: 500;
 }
 
-.bar-cell {
-  width: 100%;
+.demo tr[data-all="true"] > * {
+  padding-bottom: 8px;
+  font-weight: 700;
 }
 
-.bar-cell-in {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.bar-track {
-  flex: 1;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--fill);
-}
-
-.bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-}
-
-.bar-value {
-  min-width: 26px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: right;
-}
-
-.bar-list td.bar-n {
-  padding-left: 10px;
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.bar-list tr[data-small="true"] th,
-.bar-list tr[data-small="true"] .bar-value {
-  color: var(--muted);
-}
-
-.bar-list tr[data-small="true"] .bar-fill,
-.bar-list tr[data-small="true"] .chart-key {
-  filter: grayscale(1);
+.demo tr[data-small="true"] {
   opacity: 0.55;
 }
 
-.bar-few {
-  font-style: italic;
+.demo-key {
+  float: right;
+  display: flex;
+  gap: 12px;
+}
+
+.demo-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.demo-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-score svg {
+  width: 90px;
+  height: 20px;
+}
+
+.demo-score path {
+  fill: none;
+  stroke: var(--perception);
+  stroke-width: 1.5;
+}
+
+.mix {
+  display: flex;
+  gap: 2px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.mix > span {
+  position: relative;
+  flex: 0 1 0;
+  min-width: 0;
+  padding-left: 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.mix-empty {
+  color: var(--muted);
 }
 
 @media (max-width: 1100px) {
   .dash-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dash-cohorts {
     grid-template-columns: minmax(0, 1fr);
   }
 }

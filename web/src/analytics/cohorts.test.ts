@@ -2,15 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import {
-  cohortSeries,
-  cohorts,
-  type CohortRun,
-  isSmall,
-  quantile,
-  townBand,
-  townMean,
-} from "./cohorts.ts";
+import { cohortSeries, cohorts, type CohortRun, isSmall, townMean } from "./cohorts.ts";
 import type { RunLog, Shape, Trait } from "../generated/types.ts";
 
 const SHAPES: Shape[] = ["square", "circle", "triangle", "star", "tear", "capsule"];
@@ -126,24 +118,6 @@ describe("cohortSeries", () => {
       assert.ok(series.every((s) => s.n === 0 && s.values.length === 0));
     }
     assert.deepEqual(townMean(empty, "perception"), []);
-    assert.deepEqual(townBand(empty, "interest"), { low: [], high: [] });
-  });
-});
-
-describe("townBand and quantile", () => {
-  test("quantile interpolates between neighbours", () => {
-    assert.equal(quantile([], 0.5), 0);
-    assert.equal(quantile([3, 1, 2], 0.5), 2);
-    assert.equal(quantile([0, 10], 0.1), 1);
-    assert.equal(quantile([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], 0.9), 90);
-  });
-
-  test("the band brackets the mean every round", () => {
-    const r = run();
-    const band = townBand(r, "perception");
-    townMean(r, "perception").forEach((avg, k) => {
-      assert.ok(band.low[k] <= avg && avg <= band.high[k]);
-    });
   });
 });
 

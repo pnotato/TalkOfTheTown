@@ -12,7 +12,7 @@ export type ChartRow = TableColumn & { color: string; muted?: boolean };
 
 /**
  * What every dashboard chart shares: a y axis in HTML (so its labels don't stretch), the plot,
- * where each announcement so far landed, a crosshair and tooltip under the pointer, the x axis,
+ * where each feature shipped, a crosshair and tooltip under the pointer, the x axis,
  * a legend for two or more series, and a visually hidden table of the same numbers.
  *
  * x is rounds done: 0 is the start, k is after k rounds. The axis always spans the whole run, and
@@ -26,7 +26,6 @@ export default function ChartFrame({
   domain,
   yStep,
   unit = "",
-  markers = [],
   ships = [],
   legend = rows.length > 1,
   children,
@@ -38,8 +37,6 @@ export default function ChartFrame({
   domain: PulseDomain;
   yStep: number;
   unit?: string;
-  /** Rounds done when each announcement so far was made. */
-  markers?: readonly number[];
   /** Rounds done when each feature shipped. */
   ships?: readonly number[];
   legend?: boolean;
@@ -81,21 +78,12 @@ export default function ChartFrame({
           <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none">
             {children}
           </svg>
-          {markers
-            .filter((k) => k <= done)
-            .map((k) => (
-              <span
-                key={k}
-                className="chart-marker"
-                style={{ left: `${(k / Math.max(total, 1)) * 100}%` }}
-              />
-            ))}
           {ships
             .filter((k) => k < done)
             .map((k) => (
               <span
                 key={k}
-                className="chart-marker chart-marker-ship"
+                className="chart-marker"
                 style={{ left: `${(k / Math.max(total, 1)) * 100}%` }}
               />
             ))}

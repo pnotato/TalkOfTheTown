@@ -1,44 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { bandPath, roundAt, stackLayers, ticks } from "./paths.ts";
-
-describe("bandPath", () => {
-  test("runs along the top, back along the bottom, and closes", () => {
-    assert.equal(
-      bandPath([0, 10, 20], [50, 60, 70], 2, 2, 100, 100),
-      "M0 50 L50 40 L100 30 L100 80 L50 90 L0 100 Z",
-    );
-  });
-
-  test("draws nothing past done", () => {
-    assert.equal(bandPath([0, 10, 20], [50, 60, 70], 0, 2, 100, 100), "M0 50 L0 100 Z");
-  });
-
-  test("an empty series draws nothing", () => {
-    assert.equal(bandPath([], [], 3, 10, 100, 100), "");
-    assert.equal(bandPath([1], [2], 0, 0, 100, 100), "");
-  });
-});
-
-describe("stackLayers", () => {
-  test("each layer sits on the running total of the ones below", () => {
-    assert.deepEqual(
-      stackLayers([
-        [10, 20],
-        [30, 40],
-      ]),
-      [
-        { lower: [0, 0], upper: [10, 20] },
-        { lower: [10, 20], upper: [40, 60] },
-      ],
-    );
-  });
-
-  test("no layers, no stack", () => {
-    assert.deepEqual(stackLayers([]), []);
-  });
-});
+import { roundAt, ticks } from "./paths.ts";
 
 describe("roundAt", () => {
   test("snaps to the nearest round, never past done", () => {
