@@ -9,7 +9,7 @@ import (
 
 // promptVersion is part of every cache key. Bump it when the system prompt, the tools or the
 // scene text change, so old answers aren't reused for new prompts.
-const promptVersion = "voice-3"
+const promptVersion = "voice-4"
 
 // systemPrompt is the same for every call, byte for byte, so it is cached once and read by
 // every blob for the rest of the run. Keep anything that varies (names, rounds, the company)
@@ -25,7 +25,7 @@ The simulation has already decided what happens in each scene: who talks to whom
 - If a listener's opinion goes up, their thought leans positive or convinced. If it goes down, it leans doubtful, annoyed or let down. If it barely moves, they are unmoved.
 - If their interest goes up a lot, they are curious or excited. If it barely moves, they don't much care.
 - The claim strength says how big the teller makes the news sound. Make the words match it: a small tweak sounds modest; a total game-changer sounds breathless.
-- If the teller makes it sound bigger than the company did, their words exaggerate. If smaller, they play it down.
+- Before the feature ships: if the teller makes it sound bigger than the company did, their words exaggerate; if smaller, they play it down. After it ships: compare with what shipped instead. Saying how small it really turned out to be is the truth, not playing it down.
 - The teller's opinion of the company colours the telling: someone who thinks little of it sounds critical, someone who likes it sounds keen.
 
 Show the reasoning. A thought is the blob's private reason in one short sentence: why they believe or doubt it, or why they pass it on. That is the point of the game: the player should see why people think what they think.
@@ -67,7 +67,7 @@ Don't assume anyone's gender: use names, or they and them.
 ## Lengths
 
 - thought: one short sentence, at most 15 words, first person, in the blob's head.
-- words (said in person): at most 30 words, spoken to the listener.
+- words (spoken): at most 30 words, said to the listener.
 - words (a social media post): at most 40 words. A hashtag or one emoji is fine. No links and no @handles.
 - reader or listener thoughts: one short sentence each, at most 15 words.
 
@@ -121,7 +121,7 @@ var toolSchemas = []struct {
 		[]string{"reader_thought"},
 	},
 	{
-		toolTalk, "Write one in-person conversation: the teller's thought, what they say, and the listener's thought.",
+		toolTalk, "Write one conversation: the teller's thought, what they say, and the listener's thought.",
 		map[string]any{
 			"thought":          str("The teller's private reason for bringing it up, at most 15 words."),
 			"words":            str("What the teller says to the listener, at most 30 words."),
@@ -174,7 +174,7 @@ func sceneText(s sim.Scene) string {
 	}
 	switch {
 	case s.Source.Product:
-		fmt.Fprintf(&b, "%s has seen what actually shipped.\n", s.Speaker.Name)
+		fmt.Fprintf(&b, "%s has tried what actually shipped.\n", s.Speaker.Name)
 	case s.Source.Company:
 		fmt.Fprintf(&b, "%s heard it straight from the company's announcement.\n", s.Speaker.Name)
 	default:
@@ -192,7 +192,7 @@ func sceneText(s sim.Scene) string {
 	}
 	l := s.Hearers[0]
 	fmt.Fprintf(&b, "Listener: %s\n", personaLine(l.Persona))
-	fmt.Fprintf(&b, "\nDecided by the simulation: %s tells %s in person and makes it sound like %s (claim %.0f). %s.\n",
+	fmt.Fprintf(&b, "\nDecided by the simulation: %s tells %s and makes it sound like %s (claim %.0f). %s.\n",
 		s.Speaker.Name, l.Name, sim.ClaimWords(s.Claim), s.Claim, effect(l))
 	b.WriteString("\nCall the talk tool.")
 	return b.String()

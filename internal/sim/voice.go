@@ -24,7 +24,7 @@ type Voice interface {
 type SceneKind string
 
 const (
-	SceneTalk   SceneKind = "talk"   // Speaker told Hearers[0] in person
+	SceneTalk   SceneKind = "talk"   // Speaker told Hearers[0]
 	ScenePost   SceneKind = "post"   // Speaker posted; Hearers are the readers
 	SceneScroll SceneKind = "scroll" // Hearers[0] scrolled past Speaker's older post
 )
@@ -73,7 +73,7 @@ type Hearer struct {
 // Source is what a blob heard: the words and who said them.
 type Source struct {
 	Company bool   // heard straight from the company's announcement
-	Product bool   // has seen what shipped, and heard nothing about it since; no Words
+	Product bool   // has tried what shipped, and heard nothing about it since; no Words
 	From    string // who said it: a blob's name, or the company's
 	Round   int
 	Words   string
