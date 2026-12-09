@@ -223,8 +223,9 @@ Per blob, on top of [#starting-scores](#starting-scores) *(design)*:
 
 | Field | Type | Range | Start | Reset |
 |---|---|---|---|---|
-| `heard` | float or none | 0–100 | none | none at each announcement; what shipped at each ship |
-| `sources` | set of speaker ids | 0–100 ids | empty | empty at each announcement; just the company at each ship |
+| `heard` | float or none | 0–100 | none | none at each announcement and ship; then what shipped, for a blob that tries it |
+| `sources` | set of speaker ids | 0–100 ids | empty | empty at each announcement and ship; then just the company, for a blob that tries it |
+| `expected` | float or none | 0–100 | none | none at each announcement; `heard` at each ship, until the blob learns how the product turned out ([#shipping](#shipping)) |
 | `newsAt`, `spark` | round, float | 0–49, 0–1 | | when its latest news came and how fresh it was ([#novelty](#novelty)) |
 | `F` | emotion mix, 7 floats | each 0–100, adding up to 100 | calm 100 | never ([#emotions](#emotions)) |
 
@@ -236,7 +237,7 @@ Town-wide *(design)*:
 | Field | Type | Range | Start |
 |---|---|---|---|
 | `broken` | int | 0–5 | 0 |
-| `credibility` | float | 0.30–1.00 | 1.00 |
+| `credibility` | float | 0.59–1.00 | 1.00 |
 
 ## Round order
 
@@ -309,7 +310,7 @@ Then every blob moves at once, in one PIBT planner step ([engine/PIBT.md](./engi
 - Each story has `claimed` (0–100) and `delivered` (0–100). See [#claim-scale](#claim-scale).
 - On announce, every blob's `heard` and `sources` reset *(design)*. Old stories live on only in perception, interest and `credibility`.
 - The company reaches directly: all 6 leaders, plus each other blob with probability 0.30 *(design)*. Leaders "share news from outlets" ([BLOBS.md](./BLOBS.md#special-traits)), [18]. Expect about 34 of 100 blobs.
-- A direct hearing is `hear(b, c = claimed, tone = 50 + claimed/2, k = cred(b) × credibility)`. See [#influence](#influence).
+- A direct hearing is `hear(b, c = claimed, T = 50 + claimed/2)` from the company. See [#influence](#influence).
 - The log lists who the company reached (`moments[].reached`).
 - Content lives in `internal/sim/content/announcements.json`, loaded by `content.LoadAnnouncements()`. Company: Outrage AI Company (fictional).
 - The file has `"label": "SIMULATED"`. The UI must show this label wherever content appears.
@@ -321,7 +322,7 @@ A blob with `heard == none` cannot pass the story on, so it does not talk or pos
 Otherwise, per round:
 
 ```
-keen    = min(0.90, soc(b) + 0.50 * b.interest/100 + 0.20 * |b.perception - 50|/50 + 0.20 * b.F[anger]/100)
+keen    = min(0.90, soc(b) + 0.42 * b.interest/100 + 0.20 * |b.perception - 50|/50 + 0.25 * b.F[anger]/100)
 pActive = keen * novelty(b)                    // #novelty
 if b.heard == none or rng() >= pActive: idle
 else if rng() < pPost(b):     post             // #posting
@@ -337,7 +338,7 @@ if idle and rng() < ScrollChance: scroll
 | none | 0.35 | *(design)* |
 | `chatty` | 0.70 | *(design)*, [13], [14] |
 
-- Chance to share rises with interest, not perception [1], [2]. Weight 0.50 per 100 points of interest *(design)*.
+- Chance to share rises with interest, not perception [1], [2]. Weight 0.42 per 100 points of interest *(design)*.
 - Blobs far from neutral talk more [30]. Weight 0.20 at perception 0 or 100 *(design)*.
 - Angry blobs talk more ([#feelings-change-behaviour](#feelings-change-behaviour)).
 - Cap 0.90 so nobody acts every round *(design)*.
@@ -356,10 +357,11 @@ k          = rounds since the blob's latest news
 |---|---|---|---|
 | `NoveltyFloor` | 0.08 | share of its talk a blob keeps when the news is old | *(design)*, tuned to [#targets](#targets) |
 | `NoveltyTau` | 1.9 | rounds for the rest to fade to about a third | *(design)*, tuned to [#targets](#targets) |
-| `ShipSpark` | 0.25 | how fresh a ship is when it is just what a blob heard | *(design)* |
-| `ShipSparkGap` | 0.0015 | extra freshness per point between what shipped and what the blob heard | *(design)* |
+| `ShipSpark` | 0.58 | how fresh a ship is, next to an announcement's 1 | *(design)*, tuned to [#targets](#targets) |
 
-- A blob's latest news is when it first heard the story (`spark` = 1), or the ship: `spark = w × (0.25 + 0.0015 × |gap|)`, at most 1, with `w` and `gap` from [#shipping](#shipping).
+- A blob's latest news is when it first heard the story, or the first it knew of the product after the ship, by trying it or by word of mouth (`spark = ShipSpark`).
+- First hearing a story has `spark = (1 + credibility) / 2`: a company that cries wolf gets less attention *(design)*, [33], [34].
+- Newer news only counts if it is fresher than what the blob already has, so a ship never makes a blob that has just heard less likely to talk.
 - Hearing the same story again is not news. It does not restart the clock.
 - So talk jumps at each announcement, fades over about 4 rounds to half, and jumps again when the product ships. That is the shape of real interest in product launches ([#targets](#targets)).
 
@@ -379,7 +381,7 @@ k          = rounds since the blob's latest news
 |---|---|---|
 | `quiet` | 0.10 | *(design)*, [13], [14] |
 | none | 0.20 | *(design)*, [13], [14] |
-| `chatty` | 1.60 | *(design)*, [13], [14] |
+| `chatty` | 1.80 | *(design)*, [13], [14] |
 
 - Posting is heavy-tailed: a few blobs write most posts and most blobs write none. In runs, the top 25 blobs write over 90% of posts.
 
@@ -433,38 +435,32 @@ Modifiers, applied after the table, then `clamp(t, 0.75, 3.0)`:
 One hearing. Listener `l`, speaker `s`, claim strength `c` (0–100), tone `T` (0–100):
 
 ```
-k     = cred(l) × pers(s) × trust(l, s) × channel × repeat(l, s) × credibility
-alpha = min(0.50, 0.10 × k)
+k     = cred(l) × pers(s) × trust(l, s) × repeat(l, s) × (0.5 for a post) × (credibility if s is the company)
+alpha = min(0.50, 0.125 × k)
 l.perception += alpha × (T - l.perception)
+if l.expected != none: l learns how the product turned out, at weight min(1, k)      // #shipping
 l.heard  = c                                   if l.heard == none
          = (l.heard × n + c) / (n + 1)         else, n = len(l.sources)
-l.interest += min(0.50, InterestRate × 0.10 × k / credibility × novelty(l)) × ((50 + c/2) - l.interest)
+l.interest += min(0.50, InterestRate × 0.125 × k' × novelty(l)) × ((50 + c/2) - l.interest)
+              where k' = k, × credibility if s is a blob
 l.sources.add(s)
 ```
 
 - Scores move a fraction toward a target, so they never overshoot 0 or 100 *(design)*.
 - Interest moves toward how exciting the story sounds, `50 + c/2`: a bolder claim pulls it higher [25], and any news pulls it above 50 *(design)*.
-- Interest moves faster than perception (`InterestRate` = 5), but only while the story is new to the listener ([#novelty](#novelty)). Hearing old news again stirs little *(design)*.
-- Interest leaves `credibility` out: people follow and share news about a company they do not believe [1], [2]. Lost credibility costs perception, not attention *(design)*.
-- `alpha` range: 0 to 0.50. Typical (all average, trust 1): 0.10.
+- Interest moves faster than perception (`InterestRate` = 5.0), but only while the story is new to the listener ([#novelty](#novelty)). Hearing old news again stirs little *(design)*.
+- Lost `credibility` dulls interest in everything about the company, whoever says it: after enough broken promises people stop getting excited [33], [34]. It dulls belief only in what the company itself says: a broken promise makes blobs doubt the company, not each other *(design)*.
+- `alpha` range: 0 to 0.50. Typical (all average, trust 1): 0.125.
 - Cap 0.50: no single hearing moves a blob more than halfway *(design)*.
 
-Perception moves toward the tone `T`, which is mostly what the teller thinks of the company:
+Perception moves toward the tone `T`: what the teller thinks of the company, put more strongly than they think it.
 
 ```
-opinion  = clamp(p + ToneBend × (p − 50), 0, 100)                                  // p = s.perception
-T        = opinion                                                                 once the product has shipped
-         = opinion + ToneHype × credibility × p/100 × ((50 + c/2) − opinion)        before that
+T = clamp(p + ToneBend × (p − 50), 0, 100)        // p = s.perception
 ```
 
-| Constant | Value | Meaning | Source |
-|---|---|---|---|
-| `ToneBend` | 0.20 | people put their opinion a bit more strongly than they hold it | *(design)*, [27] |
-| `ToneHype` | 0.50 | how much of the claim's shine a fan passes on | *(design)* |
-
-- So gossip cuts both ways. Someone who likes the company talks it up, and someone who dislikes it talks it down.
-- Before the ship, a fan also repeats the claim's promise. The less the teller likes the company, and the less the town believes it, the less of that comes through. After the ship there is a real product to judge, so no hype is left.
-- Examples, for a claim of 90 and credibility 1: a teller at 80 gives 89.6, at 50 gives 61.3, at 20 gives 22.1.
+- `ToneBend` = 0.40: talking about something makes people put it more strongly *(design)*, [27].
+- So gossip cuts both ways. A teller at 80 gives 92, at 50 gives 50 and at 20 gives 8. Someone who likes the company talks it up, and someone who dislikes it talks it down.
 
 | Credulity tag | `cred(l)` | Source |
 |---|---|---|
@@ -479,11 +475,7 @@ T        = opinion                                                              
 | `charismatic` | 1.5 | *(design)*, [12] |
 | company (`-1`) | 1.0 | *(design)* |
 
-| Channel | `channel` | Source |
-|---|---|---|
-| In person | 1.0 | *(design)* |
-| Social media post | 0.5 | *(design)* |
-| Company announcement | 1.0 | *(design)* |
+- A post counts half as much as hearing it from someone (`ChannelPostW` = 0.5) *(design)*.
 
 ### Repeat
 
@@ -504,24 +496,19 @@ repeat(l, s) = 0.5                                          if s in l.sources
 Each retelling changes the claim strength the next blob hears. Deterministic, so the stub brain can apply it *(design)*:
 
 ```
-c_told = clamp(s.heard + lean(s) + post + 0.10 × (s.perception − 50), 0, 100)
+c_told = clamp(s.heard + lean(s), 0, 100)
 ```
 
 | Teller | `lean` (points per retelling) | Source |
 |---|---|---|
-| `gullible` | +8 | *(design)*, [10], [27] |
+| `gullible` | +17.0 | *(design)*, [10], [27] |
 | none | 0 | *(design)* |
-| `skeptic` | −6 | *(design)*, [10], [27] |
+| `skeptic` | −17.0 | *(design)*, [10], [27] |
 
-| Channel | `post` | Source |
-|---|---|---|
-| In person | 0 | |
-| Social media post | +2 | *(design)*, [25] |
-
-- The teller bends the story to fit their view [27]: ±5 points at perception 0 or 100. Gullible blobs blow it up and skeptics play it down.
-- On average a retelling barely changes the story (about +1 point). It is which people it passes through that decides whether it grows or shrinks.
-- Range of one step: −11 to +15 points before clamping.
-- After a ship, what is retold is the product: `s.heard` starts again from `delivered` ([#shipping](#shipping)).
+- Gullible blobs blow the story up and skeptics play it down by as much (`DriftLean`). The rest pass on what they heard.
+- So on average a retelling barely changes the story. It is which people it passes through that decides whether it grows or shrinks, and by the ship different corners of the town expect quite different products.
+- A claim near 100 has little room to grow, so drift mostly shrinks a bold story and makes its let-down a little softer. It is honest stories that drift turns into let-downs, for the blobs who heard a wild version ([#what-gossip-does](#what-gossip-does)).
+- After a ship, what is retold is the product: the blobs that tried it start again from `delivered` ([#shipping](#shipping)), and how good it is drifts too.
 - The number drives the sim. What a teller actually says is written after the run by a voice, which is told `c_told` and never changes it (`BRAIN=anthropic` uses a model; see [THINKING.md](./THINKING.md)).
 
 ## Social media
@@ -543,7 +530,7 @@ fame(s) = pers(s), × ReadersLeader for a leader
 - A few accounts get most of the attention online [13]; the exact numbers are *(design)*. In runs, the median post has 2 readers and 1 in 20 has 22 or more.
 - Charismatic blobs and leaders reach more readers, unconvincing ones fewer.
 - The readers are distinct blobs drawn uniformly from everyone except `s`, including recluses and under-13s *(design)*. No feed algorithm.
-- Each reader gets `hear(reader, c_told, T, k)` with `channel = 0.5`.
+- Each reader gets `hear(reader, c_told, T, k)` as from a post.
 - Posts reach across shapes and neighbourhoods; in-person talk mostly does not [28].
 
 ## Scrolling
@@ -551,7 +538,7 @@ fame(s) = pers(s), × ReadersLeader for a leader
 A blob who did not talk or post may still scroll social media *(design)*:
 
 - Chance: `ScrollChance = 0.01` per round *(design)*. With posts' own readers, about 6 in 10 blobs read a post in each story. A recluse also scrolls whenever it would otherwise have talked.
-- A scroller reads one post drawn uniformly from the feed, by a blob other than itself. It then gets `hear(reader, c_told, T, k)` with `channel = 0.5`, exactly as a post's readers do.
+- A scroller reads one post drawn uniformly from the feed, by a blob other than itself. It then gets `hear(reader, c_told, T, k)` as from a post, exactly as a post's readers do.
 - Scrolling is how under-13s and recluses read: both may scroll. Scrolling is not posting.
 - A blob that has heard nothing may still scroll, so social media can be its first contact with a story.
 - The feed holds every post since the latest announcement or ship, oldest first. Old stories live on only in perception, interest and credibility ([#announcements](#announcements)), and once a product ships nobody reads the old hype.
@@ -562,12 +549,12 @@ A blob who did not talk or post may still scroll social media *(design)*:
 Every round, after all actions, each blob drifts back toward where it started:
 
 ```
-interest   += 0.08 × (starting interest − interest)
-perception += 0.03 × (starting perception − perception)
+interest   += 0.11 × (starting interest − interest)
+perception += 0.034 × (starting perception − perception)
 ```
 
-- Interest has a half-life of about 8 rounds without new hearings *(design)*. So it falls back part of the way in each story and the rest adds up over a run. Talk fades much faster, through [#novelty](#novelty).
-- Perception comes back slowly: half-life about 23 rounds *(design)*. Over a run, one broken promise takes about 30 rounds to fade by half, because credibility stays lost ([#shipping](#shipping)). A debunked claim never fully wears off in a run [32].
+- Interest has a half-life of about 6 rounds without new hearings *(design)*. So it falls back part of the way in each story and the rest adds up over a run. Talk fades much faster, through [#novelty](#novelty).
+- Perception comes back slowly: half-life about 20 rounds *(design)*. Over a run, one broken promise takes about 30 rounds to fade by half, because people keep talking the company down and its credibility stays lost ([#shipping](#shipping)). A debunked claim never fully wears off in a run [32].
 - Coming back to their own starting point, not to one value, is also what keeps fans and critics apart.
 
 ## Emotions
@@ -596,27 +583,24 @@ All names are Go constants in `internal/sim`. Values are *(design)* unless a sou
 
 | Constant | Value | Unit | Meaning | Source |
 |---|---|---|---|---|
-| `FeelRate` | 0.60 | fraction | base blend rate of one hearing | *(design)* |
+| `FeelRate` | 0.70 | fraction | base blend rate of one hearing | *(design)* |
 | `FeelCap` | 0.90 | fraction | most one hearing can move `F` | *(design)* |
-| `ShipFeelRate` | 0.009 | per point of gap | blend rate at a ship | *(design)* |
-| `ShipFeelCap` | 0.80 | fraction | most one ship can move `F` | *(design)* |
+| `ShipFeelRate` | 0.009 | per point | blend rate on learning how the product turned out | *(design)* |
+| `ShipFeelCap` | 0.80 | fraction | most that can move `F` | *(design)* |
 | `AngerHalfGap` | 20 | claim points | effective let-down at which a ship's feeling is half anger | *(design)* |
-| `GrudgeStep` | 0.05 | per broken promise | how much each earlier broken promise sharpens the next let-down | *(design)*, [43], [44] |
-| `GrudgeCap` | 1.2 | multiplier | most the grudge can sharpen a let-down | *(design)* |
-| `AngerActBoost` | 0.20 | probability at anger 100 | extra chance to act in a round | *(design)*, [39], [45] |
-| `CalmRate` | 0.10 | per round | fade toward calm, every feeling but anger | *(design)* |
-| `AngerCalmRate` | 0.04 | per round | fade toward calm, anger | *(design)*, [46] |
-| `SourWeight` | 0.50 | fraction | how much of the company's lost credibility a retelling carries as anger | *(design)* |
+| `AngerActBoost` | 0.25 | probability at anger 100 | extra chance to act in a round | *(design)*, [39], [45] |
+| `CalmRate` | 0.08 | per round | fade toward calm, every feeling but anger | *(design)* |
+| `AngerCalmRate` | 0.06 | per round | fade toward calm, anger | *(design)*, [46] |
 
 | Credulity tag | `ire(b)` | Source |
 |---|---|---|
-| `skeptic` | 1.5 | *(design)*, [43] |
+| `skeptic` | 2.0 | *(design)*, [43] |
 | none | 1.0 | |
-| `gullible` | 0.6 | *(design)* |
+| `gullible` | 0.5 | *(design)* |
 
 - `ire` is how hard a blob takes a let-down. Skeptics hold the company to what it said; gullible blobs make excuses for it *(design)*. Shape plays no part.
 - `ire` scales anger, and how much perception a let-down costs ([#shipping](#shipping)). It never makes a blob believe more or less; that is `cred` ([#influence](#influence)).
-- Expectation-disconfirmation drives dissatisfaction [29]; a sense of betrayal turns it into anger and a desire for revenge [43]. No source gives a per-trait multiplier, so 1.5 and 0.6 are *(design)*.
+- Expectation-disconfirmation drives dissatisfaction [29]; a sense of betrayal turns it into anger and a desire for revenge [43]. No source gives a per-trait multiplier, so 2.0 and 0.5 are *(design)*.
 
 ### What a hearing carries
 
@@ -624,28 +608,24 @@ Every hearing carries an emotion mix `M`, the same way it carries a claim and a 
 
 ```
 news(c)  = (1 − c/100) × honest + (c/100) × bold
-honest   = trust 60, joy 20, calm 20
+honest   = trust 70, joy 30
 bold     = surprise 50, joy 30, fear 20
-sour     = SourWeight × (1 − credibility)                  // 0 until a promise is broken
-told(c)  = (1 − sour) × news(c) + sour × (anger 100)
 
 company announcement:  M = news(claimed)
-retelling by s:        M[e]    = s.F[e] + s.F[calm]/100 × told(c_told)[e]    for e ≠ calm
-                       M[calm] = s.F[calm]/100 × told(c_told)[calm]
+retelling by s:        M = s.F, with the calm part of it replaced by news(c_told)
 post readers and scrollers get the poster's M as it was when posted
 ```
 
 - Bold, novel claims stir surprise and fear; honest ones trust and joy. False news online inspires fear and surprise, true news trust and joy [25].
 - A teller passes on what they feel. Whatever share of them is calm, the story speaks for itself *(design)*. A version that drift has blown up ([#drift](#drift)) is more startling.
-- Once the company has broken a promise, people retell its news with an edge *(design)*. `sour` uses the current town `credibility` ([#shipping](#shipping)): 0 at 1.00, 0.10 at 0.80, 0.18 at 0.64, 0.35 at the floor 0.30. The company's own announcement is never sour.
 - `M` adds up to 100 whenever `s.F` does.
 
 ### Spreading
 
 ```
-k_feel     = cred(l) × pers(s) × trust(l, s) × channel × repeat(l, s)    // k from #influence, without credibility
 arousal(M) = Σ w[e] × M[e] / 100
-a          = min(FeelCap, FeelRate × k_feel × arousal(M) × ire(l)^(M[anger]/100))
+a          = min(FeelCap, FeelRate × k × arousal(M) × ire(l)^(M[anger]/100))        // k from #influence
+a          = a × (1 − l.F[anger]/100)                   if M is less angry than l
 l.F        = l.F + a × (M − l.F)
 ```
 
@@ -658,50 +638,47 @@ l.F        = l.F + a × (M − l.F)
 
 - Feelings pass from person to person [37], online as well as face to face [38].
 - High-arousal feelings (awe, anger, anxiety) get shared more and sadness less [39]. Anger spreads further than joy [40], and moral outrage further still [41]. So a hearing of pure rage moves feelings 2× as far as a calm one and pure sadness 0.5× *(design values)*.
-- `ire(l)^(M[anger]/100)` makes skeptics catch angry retellings faster and gullible ones slower, in proportion to how angry the hearing is *(design)*. A hearing with no anger is unaffected. Range: 0.6 (gullible, pure rage) to 1.5 (skeptic, pure rage).
+- `ire(l)^(M[anger]/100)` makes skeptics catch angry retellings faster and gullible ones slower, in proportion to how angry the hearing is *(design)*. A hearing with no anger is unaffected. Range: 0.5 (gullible, pure rage) to 2.0 (skeptic, pure rage).
+- The angrier a blob is, the less anything calmer gets through *(design)*. So the next exciting announcement does not cheer a furious town up at once; anger lasts [43], [46].
 - Chatty and charismatic blobs spread anger further through rules that already exist: `pers(s)` sets how far each hearing moves, and `soc(b)` how often they act ([#actions](#actions)). No extra factor *(design)*.
-- Typical `a` (average blobs, trust 1, a calm hearing): 0.60. Cap 0.90 *(design)*, high enough that anger still spreads faster than calm news.
+- Typical `a` (average blobs, trust 1, a calm hearing): 0.70. Cap 0.90 *(design)*, high enough that anger still spreads faster than calm news.
 - A blend never overshoots: nobody catches more of a feeling than the hearing carries. Rage spreads but never snowballs by itself *(design)*. An earlier draft weighted each emotion separately and rescaled; anger then grew without limit, and honest runs ended all red.
-- Credibility is left out of `k_feel`: a broken promise makes blobs doubt the company, not each other *(design)*.
 - Computed in the same `hear` as [#influence](#influence), with `repeat` taken before `s` joins `l.sources`.
 
 ### Shipping feelings
 
-At each ship, after the scores move ([#shipping](#shipping)), with the same `h`, `w` and `gap = delivered − h`. `broken` here is the count **before** this ship adds to it:
+When a blob learns how the product turned out, by trying it (`w` = 1) or by word of mouth (`w` = min(1, `k`)), after its scores move ([#shipping](#shipping)). `got` is what it learned the product is worth, and `gap = got − expected`:
 
 ```
-grudge = min(GrudgeCap, 1 + GrudgeStep × broken)
-
-if gap >= 0:
+if gap >= −15:                                   // the promise was kept
     M    = joy 70, trust 30
-    rate = w × min(ShipFeelCap, ShipFeelRate × gap)
+    rate = w × min(ShipFeelCap, ShipFeelRate × got)
 else:
-    d    = −gap × ire(b) × grudge                   // effective let-down
+    d    = −gap × ire(b)                         // effective let-down
     M    = anger 100 × d/(d + AngerHalfGap), sadness the rest
     rate = w × min(ShipFeelCap, ShipFeelRate × d)
 b.F += rate × (M − b.F)
 ```
 
-- Small let-downs disappoint, big ones enrage *(design)*. For an average blob with no earlier broken promise: gap −10 is 33% anger, −20 is 50%, −45 is 69%.
-- Anger lands unevenly on purpose. Three things set it per blob: how far drift pushed what it heard (`h`), its credulity (`ire`), and whether it heard at all (`w`). Real outrage sits in a minority, not the whole town [13], [41] *(design)*.
-- Each broken promise sharpens the next let-down by 5%, up to 1.2× after 4 *(design)*. Anger left over from the last ship does most of the building up. Betrayal by someone trusted produces lasting anger and a wish to retaliate [43]; anger that gets an audience is expressed more next time [44].
-- Getting more than you heard brings joy and trust *(design)*. `ire` and `grudge` do not scale good surprises.
-- Rate 0.009 per point, cap 0.80 *(design)*. Blobs who never heard react at half weight, as with perception.
+- A product that does what it said pleases people, more the better it is *(design)*. So honest play has a colour too.
+- Small let-downs disappoint, big ones enrage *(design)*. For an average blob, gap −20 is 50% anger and −45 is 69%.
+- Anger lands unevenly on purpose. Three things set it per blob: the version it heard (`expected`), its credulity (`ire`), and whether it learned how the product turned out at all. Real outrage sits in a minority, not the whole town [13], [41] *(design)*.
+- Anger left over from the last ship is what makes anger build up. Betrayal by someone trusted produces lasting anger [43]; anger that gets an audience is expressed more next time [44].
 
-Worked values, gap −50, prior mix calm 50 / surprise 50, `broken` 0, `w` 1:
+Worked values, trying it, gap −50, prior mix calm 50 / surprise 50:
 
 | Blob | `d` | Anger in `M` | `rate` | `F` after | Shows |
 |---|---|---|---|---|---|
-| `gullible` | 30 | 60% | 0.27 | calm 36, surprise 36, anger 16, sadness 11 | grey or orange |
-| average | 50 | 71% | 0.45 | calm 28, surprise 28, anger 32, sadness 13 | red, just |
-| `skeptic` | 75 | 79% | 0.68 | calm 16, surprise 16, anger 53, sadness 14 | red |
+| `gullible` | 25 | 56% | 0.22 | calm 39, surprise 39, anger 12, sadness 10 | grey or orange |
+| average | 50 | 71% | 0.45 | calm 28, surprise 28, anger 32, sadness 13 | red |
+| `skeptic` | 100 | 83% | 0.80 | calm 10, surprise 10, anger 67, sadness 13 | red |
 
 ### Feelings change behaviour
 
 In [#actions](#actions), `keen` has an anger term, `AngerActBoost × b.F[anger]/100`:
 
 - Strong emotion makes people talk about it: most emotional episodes are shared with others [45]. High-arousal content, anger included, is shared more [39].
-- 0.20 extra at anger 100, 0.10 at anger 50 *(design)*. The 0.90 cap still holds, and like all talk it fades as the news gets old ([#novelty](#novelty)).
+- 0.25 extra at anger 100, 0.125 at anger 50 *(design)*. The 0.90 cap still holds, and like all talk it fades as the news gets old ([#novelty](#novelty)).
 - Read `F` at the moment `act(b)` runs, so anger caught earlier in the round counts *(design)*.
 - A blob with `heard == none` still cannot talk or post. Anger raises how often it acts, not whether it can.
 - Only anger counts *(design)*. Surprise and fear are also high-arousal [39], but leaving them out keeps hype from feeding itself before a ship.
@@ -716,16 +693,15 @@ for e ≠ calm:  r = AngerCalmRate if e == anger else CalmRate
 F[calm] = 100 − Σ F[e≠calm]
 ```
 
-- Other feelings fade with a half-life of about 6.6 rounds; anger with about 17 *(design)*.
-- Emotions that are ruminated on, about events that matter, last longest [46]. A betrayal is that kind of event. [46] does not give anger its own rate, so 0.04 is *(design)*.
+- Other feelings fade with a half-life of about 8 rounds; anger with about 11 *(design)*.
+- Emotions about events that matter, and that people keep going over, last longest [46]. [46] does not give anger its own rate, so 0.06 is *(design)*. Anger also outlives the rest because an angry blob shuts calmer news out ([#spreading](#spreading)) and its angry neighbours keep it going.
 - The mix always adds up to 100, and with nothing new every feeling decays to calm.
 
 ### Never snowballs
 
 - Every change to `F` is a blend toward a mix that adds up to 100, at a rate below 1. No share can pass 100 or go below 0.
-- `grudge` is capped at 1.2 and `pActive` at 0.90.
-- Anger can rise only from a let-down at a ship or from hearing someone angry. With no new let-downs, anger in the town falls every round once the angry blobs' hearings run out, because each hearing blends toward the teller's own anger and the teller is fading.
-- `sour` is at most 0.35, so a retelling by a calm teller is at most 35% anger.
+- `keen` is capped at 0.90.
+- Anger can rise only from a let-down or from hearing someone angry. With no new let-downs, anger in the town falls every round once the angry blobs' hearings run out, because each hearing blends toward the teller's own anger and the teller is fading.
 
 ### Check
 
@@ -733,18 +709,18 @@ Mean of seeds 1–10, stub brain, measured by `TestBrokenPromisesSpreadRage`, wh
 
 | Strategy (all 5 stories) | Check | Target | Measured |
 |---|---|---|---|
-| Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 18 |
-| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 68 |
-| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 2.7 |
-| Bold | top blob anger, round 10 | ≥ 50% | 50.1% |
-| Bold | town average anger at round 19 > at round 9 | true (grudge) | 38 > 28 |
+| Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 16 |
+| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 36 |
+| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 4.7 |
+| Bold | top blob anger, round 10 | ≥ 50% | 54.0% |
+| Bold | town average anger at round 19 > at round 9 | true (it builds up) | 24 > 15 |
 | Bold | skeptics' average anger ÷ gullible blobs' average anger, round 10 | ≥ 2.0 | 2.5 |
-| Honest | blobs showing red, any round | ≤ 5 of 100 | 1 |
+| Honest | blobs showing red, any round | ≤ 5 of 100 | 4 |
 | Any | every share in 0–100, mix adds up to 100 (±0.01), every round | always | yes |
-| Bold | average `keen` of blobs with anger ≥ 40 minus town average, rounds 9–14 | ≥ 0.10 | −0.03, not met |
+| Bold | average `keen` of blobs with anger ≥ 40 minus town average, rounds 9–14 | ≥ 0.10 | 0.09, not met |
 
-- The last row is not met because the angriest blobs are the skeptics, whom the hype interested least. Anger makes a blob talk more than it would calm, not more than the rest of the town.
-- Red peaks at about 45 of 100 right at the first ship and fades to under 10 by round 14. Later ships peak at 60–80 for the two rounds until the next story.
+- The last row is not met because most of the angriest blobs are skeptics, whom the hype interested least. Anger makes a blob talk more than it would calm, and only a little more than the rest of the town.
+- The other F4 and F5 rows in [#design-goals](#design-goals) set how red the town gets and for how long.
 
 ## Claim scale
 
@@ -767,30 +743,39 @@ Each announcement has two numbers, set in content data (issue #13):
 Each story ships 8 rounds after it is announced: rounds 8, 18, 28, 38, 48 *(design)*. This gives 2 rounds of reaction before the next story.
 
 ```
-for b in blobs:
-    h, w = (b.heard, 1.0) if b.heard != none else (claimed, 0.5)
-    gap  = delivered - h
-    loss = 2.0 × ire(b) if gap < 0 else 1.0
-    kept = 0.05 × delivered if claimed - delivered <= 15 else 0      // KeptPromise
-    b.perception = clamp(b.perception + w × (0.13 × loss × gap + kept), 0, 100)
-    b.heard, b.sources = delivered, {company}      // from now on the story is the product
-    b.newsAt, b.spark  = now, ...                  // #novelty
+for b in blobs that have heard:
+    b.expected = b.heard
+    b.heard, b.sources = none, {}
+    if rng() < b.interest/100:                     // it tries the product
+        learn(b, delivered, 1)
+        b.heard, b.sources = delivered, {company}
+        b.newsAt, b.spark  = now, ShipSpark        // #novelty
 empty the feed                                     // #scrolling
 if claimed - delivered > 15: broken += 1
-credibility = max(0.30, 0.80 ^ broken)
+credibility = 0.90 ^ broken
+
+learn(b, got, w):
+    gap  = got - b.expected
+    loss = 2.0 × ire(b) if gap < 0 else 1.0
+    kept = 0.15 × got if gap >= -15 else 0         // KeptPromise
+    b.perception = clamp(b.perception + w × (0.22 × loss × gap + kept), 0, 100)
+    b.expected = none
 ```
 
-- Perception moves by the gap between what the blob **heard** and what shipped [29].
-- 0.13 perception points per point of gap *(design)*. Range of one ship: −39 to +18 points before clamping. In bold runs the first broken promise costs the town about 11 points.
+- Only some blobs meet the product: those who had heard of it, and the more interested the likelier *(design)*. Everyone else learns how it turned out from whoever tells them first, and takes it as far as they believe the teller: `learn(l, c_told, min(1, k))`, inside the hearing ([#influence](#influence)). So word of mouth decides how a ship lands.
+- A blob that heard the story but never hears how it turned out makes up its mind about nothing. One that never heard the story has nothing to be let down about; it can still hear about the product.
+- Each blob judges a story once.
+- Perception moves by the gap between what the blob **expected** and what it learned [29].
+- 0.22 perception points per point of gap *(design)*.
 - Losses count 2× gains [31]. The factor 2.0 is *(design)*; [31] supports an asymmetry, not this exact value.
-- Skeptics lose 1.5× as much and gullible blobs 0.6× (`ire`, [#constants](#constants)): skeptics hold the company to its word, gullible blobs make excuses for it *(design)*.
-- Blobs who never heard the story see the product anyway, at half weight, judged against the company's own claim *(design)*.
-- Keeping a promise earns a little trust by itself, more for a better product: 0.05 perception points per point of `delivered` *(design)*. That is 2.0–3.5 points a story with this game's content. A broken promise earns none.
+- Skeptics lose 2.0× as much and gullible blobs 0.5× (`ire`, [#constants](#constants)): skeptics hold the company to its word, gullible blobs make excuses for it *(design)*.
+- Keeping a promise earns trust by itself, more for a better product: 0.15 perception points per point *(design)*. The blob decides whether it was kept, from the version it heard.
 - A ship does not move interest itself. It is news to talk about ([#novelty](#novelty)), and the talk does *(design)*.
 - Once it ships, everyone talks about the real product, not the old claim *(design)*.
 - A broken promise is `claimed − delivered > 15` *(design)*.
-- Each broken promise multiplies `credibility` by 0.80, floor 0.30 [33], [34]. `credibility` scales **every** hearing in [#influence](#influence), so later claims land worse. It never recovers in a run [32].
-- Range of `credibility`: 1.00 (no broken promises) to 0.33 (5 broken).
+- Each broken promise multiplies `credibility` by 0.90 [33], [34]. Later claims are believed less, and stir less interest and less talk ([#influence](#influence), [#novelty](#novelty)). It never recovers in a run [32].
+- Range of `credibility`: 1.00 (no broken promises) to 0.59 (5 broken).
+- The log lists who tried it (`moments[].tried`).
 
 ## Targets
 
@@ -802,30 +787,31 @@ T1–T6a were measured for this project from Google Trends Canada, on 21 real pr
 |---|---|---|---|---|
 | T1 | round when talk peaks | 0–2 | 0 | 0 |
 | T2 | rounds for talk to halve after its peak | 2–4 | 3.7 | 3.8 |
-| T3 | talk just before the ship, % of the peak | 12–40 | 27 | 26 |
-| T4 | % of talk in rounds 0–4, leaving the ship out | 60–75 | 73 | 74 |
-| T5 | ship peak ÷ announcement peak | 0.3–1.6 | 0.6 | 0.8 |
-| T6a | talk just before the next story, % of the peak, worst story | ≤ 60 | 44 | 54 |
-| T6a | talk in the busiest story over the first, % more | ≤ 25 | 12 | 21 |
-| T7 | bold ÷ honest talk and interest, rounds 0–3 | > 1 | | 1.21 and 1.21 |
-| T7 | the same, rounds 6–7 | 0.8–1.2 | | 1.17 and 1.19 |
-| T8 | % of posts by the top 25 blobs | 75–97 | 94 | 90 |
+| T3 | talk just before the ship, % of the peak | 12–40 | 26 | 26 |
+| T4 | % of talk in rounds 0–4, leaving the ship out | 60–75 | 73 | 73 |
+| T5 | ship peak ÷ announcement peak | 0.3–1.6 | 0.5 | 0.7 |
+| T6a | talk just before the next story, % of the peak, worst story | ≤ 60 | 48 | 59 |
+| T6a | talk in the busiest story over the first, % more | ≤ 25 | 20 | 8 |
+| T7 | bold ÷ honest talk and interest, rounds 0–3 | > 1 | | 1.03 and 1.11 |
+| T7 | bold ÷ honest talk, rounds 6–7 | 0.8–1.2 | | 1.05 |
+| T8 | % of posts by the top 25 blobs | 75–97 | 96 | 94 |
 | T8 | posts in a run by the median blob | 0–2 | 0 | 0 |
-| T9 | readers of the median post, and of 1 in 20 (both strategies) | 2–4, 20–40 | 2, 22 | 2, 22 |
-| T10 | conversations, % of talk | 70–90 | 89 | 90 |
-| T10 | % of blobs that read a post in a story | 35–65 | 59 | 63 |
-| T11 | mean change to the claim per retelling, points | ±2 | 1.5 | −1.2 |
-| T12 | perception lost to the first broken promise | 5–15 | | 11.6 |
-| T12 | half-life of one broken promise, rounds | 25–40 | | 29 |
-| T13 | spread of final perception (standard deviation) | ≥ 10 | 12 | 15 |
-| T14 | change in the listener when the teller is below 40 | < 0 | −1.9 | −0.8 |
-| T14 | % of hearings that lower perception | 20–60 | 36 | 45 |
-| T15 | % showing red: honest in any round, bold over rounds 9–14 | ≤ 5, 15–30 | 0 | 20 |
-| T16 | final perception, honest minus bold | ≥ 10 | 32 | |
-| X1 | % of conversations within 10 years of age | 40–60 | 52 | |
-| X2 | % of conversations between housemates | 12–32 | 17 | |
+| T9 | readers of the median post, and of 1 in 20 (both strategies) | 2–4, 20–40 | 2, 23 | 2, 23 |
+| T10 | conversations, % of talk | 70–90 | 87 | 88 |
+| T10 | % of blobs that read a post in a story | 35–65 | 59 | 58 |
+| T11 | mean change to the claim per retelling, points | ±2 | 0.3 | −1.9 |
+| T12 | perception lost to the first broken promise | 5–15 | | 9.8 |
+| T12 | half-life of one broken promise, rounds | 25–40 | | 34 |
+| T13 | spread of final perception (standard deviation) | ≥ 10 | 15 | 15 |
+| T14 | change in the listener when the teller is below 40 | < 0 | −3.5 | −3.6 |
+| T14 | % of hearings that lower perception | 20–60 | 42 | 59 |
+| T15 | % showing red: honest in any round, bold over rounds 9–14 | ≤ 5, 15–30 | 1 | 16 |
+| T15 | % showing calm just before the ship | 40–85 | 84 | 82 |
+| T16 | final perception, honest minus bold | ≥ 10 | 29 | |
+| X1 | % of conversations within 10 years of age | 40–60 | 48 | |
+| X2 | % of conversations between housemates | 12–32 | 29 | |
 
-- Measured on seeds 1–100, on which the constants were tuned, walking the harbour map (walking changes no score).
+- Measured on seeds 1–100, on which the constants were tuned, walking the city, with blobs likelier to talk to whoever is near (the movement change that follows this one; without it T6a, F3 and F5 miss narrowly).
 - T4 leaves the ship out by letting rounds 8–9 carry on fading at the rate of rounds 4–7.
 - T2 and T3 describe talk in the town, not the novelty rule's own numbers: many blobs hear the story late, which stretches the curve.
 - `TestRunsBehaveLikeTowns` guards the shape with wide margins on every `go test`.
@@ -836,44 +822,67 @@ These make a good game. No data sets them: nothing we found measures how high a 
 
 | | What | Range | Measured |
 |---|---|---|---|
-| T6b | interest falls back within a story: extra interest left at its end, % of its peak, worst story | ≤ 85 | 83 honest, 80 bold |
-| T6b | interest never saturates: highest town average | ≤ 75 | 51 honest, 60 bold |
-| T6b | interest builds up: end of the last story minus end of the first | > 0 | 9 honest, 8 bold |
-| G1 | honest play builds interest: end minus start | ≥ 10 | 23 |
-| G2 | bold news gets more interest: bold minus honest, at the end and on average | ≥ 4 | 5.7 and 8.7 |
-| G3 | honest play earns trust: final perception | 56–65 | 59 |
-| G3 | under-promising earns no less: modest minus honest | ≥ 0 | 1.9 |
-| G3 | hype costs trust: honest minus bold | ≥ 15 | 32 |
-| G3 | mending your ways pays: bold once, or twice, then honest | between bold and honest | 54 and 49 |
+| T6b | interest falls back within a story: extra interest left at its end, % of its peak, worst story | ≤ 85 | 77 honest, 75 bold |
+| T6b | interest never saturates: highest town average | ≤ 75 | 49 honest, 51 bold |
+| T6b | interest builds up: end of the last story minus end of the first | > 0 | 7.8 honest, 0.4 bold |
+| G1 | honest play builds interest: end minus start | ≥ 10 | 20 |
+| G2 | bold news gets more interest: bold minus honest, over the first two stories and over the run | ≥ 2 | 6.8 and 3.9 |
+| G2 | and the two end close: bold minus honest at the end | ±6 | −2.3 |
+| G3 | honest play earns trust: final perception | 56–65 | 60 |
+| G3 | under-promising earns no less: modest minus honest | ≥ 0 | 2.4 |
+| G3 | hype costs trust: honest minus bold | ≥ 15 | 29 |
+| G3 | mending your ways pays: bold once, or twice, then honest | between bold and honest | 55 and 50 |
+| F1 | gossip matters: the most it changes final perception | ≥ 8 | 8.8 |
+| F1 | people expect different things: spread (standard deviation) of what blobs heard, just before the ship | ≥ 8 | 11 honest, 8 bold |
+| F2 | crying wolf gets old: the same bold claim five times, talk in the last story, % of the first | ≤ 100 | 99 |
+| F3 | hype still has fans: blobs at 56 or more at the end | ≥ 5 | 5.4 bold |
+| F4 | anger outlasts the next announcement: % of red blobs that stop showing red as it breaks, worst story | ≤ 35 | 32 bold |
+| F4 | most % showing red: first ship, later ships | 20–45, ≤ 60 | 26, 35 bold |
+| F5 | honest play has a colour: blobs not calm, story rounds 0–2 and round 7, worst story | 25–60, ≥ 15 | 33–60, 16 honest |
 
 ## Sanity check
 
-The Go engine, seeds 1–100, stub brain, walking the harbour map (walking changes no score). Town average perception / interest, mean over seeds:
+The Go engine, seeds 1–100, stub brain, walking the city, with blobs likelier to talk to whoever is near (the movement change that follows this one; without it T6a, F3 and F5 miss narrowly). Town average perception / interest, mean over seeds:
 
 | Strategy (all 5 stories) | Start | Round 1 | Round 8 | Round 10 | Round 50 |
 |---|---|---|---|---|---|
-| Honest: claims what it ships | 48 / 21 | 49 / 32 | 49 / 35 | 50 / 34 | 59 / 43 |
-| Bold: the biggest claim on offer | 48 / 21 | 50 / 38 | 51 / 42 | 39 / 40 | 26 / 49 |
-| Modest: the smallest claim on offer | 48 / 21 | 49 / 32 | 49 / 35 | 50 / 34 | 60 / 43 |
-| Bold once, then honest | 48 / 21 | 50 / 38 | 51 / 42 | 39 / 40 | 54 / 43 |
-| Bold twice, then honest | 48 / 21 | 50 / 38 | 51 / 42 | 39 / 40 | 49 / 43 |
+| Honest: claims what it ships | 48 / 21 | 49 / 32 | 49 / 32 | 50 / 32 | 60 / 40 |
+| Bold: the biggest claim on offer | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 31 / 38 |
+| Modest: the smallest claim on offer | 48 / 21 | 49 / 32 | 49 / 32 | 50 / 32 | 62 / 40 |
+| Bold once, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 55 / 39 |
+| Bold twice, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 50 / 37 |
 
 - Rounds are counted from 1 here, so round 8 is the last before the first ship and round 10 the last before the second story.
-- Bold gets more talk and interest in every story, then loses perception at each ship. Honest and modest win trust slowly and keep it.
-- So the player trades one score for the other: hype ends a little higher on interest and far lower on perception.
+- Bold gets more talk and interest at first, and loses perception at each ship. Honest and modest win trust slowly and keep it.
+- Hype wins interest early. By the end the town has stopped believing the company, its interest has come back to the level of the honest one, and its perception is far lower.
 - These are checks on the model, not predictions about a real company.
+
+### What gossip does
+
+The same runs with one part switched off (`MuteGossip` and a brain that never bends the story, in `cmd/simlab`):
+
+| | Honest | Bold |
+|---|---|---|
+| Final perception | 60 | 31 |
+| Final perception, if what blobs tell each other moved no perception | 56 | 39 |
+| Final perception, if the story never drifted | 64 | 25 |
+| Blobs let down by a ship (expecting over 15 more than it delivers), % | 10 | 81 |
+| The same, if the story never drifted | 0 | 86 |
+
+- Gossip punishes the company that lied and helps the one that did not: those who tried the product tell everyone else.
+- Drift is what lets honest play disappoint anyone. A few blobs heard a version nobody promised, and blame the company for it.
 
 ## Worked example
 
 Round 3. Speaker Ada: adult of 40, average socialness and credulity, `charismatic`, perception 60, interest 40, calm, heard 90 from a bold story in round 1. Listener Bo: Square, `gullible`, perception 50, interest 20, same shape as Ada, heard 88 from 1 other blob in round 2. `credibility = 1.0`.
 
-1. Ada's `keen = 0.35 + 0.50 × 0.40 + 0.20 × 10/50 = 0.59`. The news is 2 rounds old: `novelty = 0.08 + 0.92 × e^(−2/1.9) = 0.40`. `pActive = 0.237`. Roll 0.21, acts. `pPost = 0.28 × 0.20 = 0.056`. Roll 0.70, so she talks.
-2. Drift: no credulity tag, so `c_told = 90 + 0.10 × 10 = 91`.
-3. Tone: `opinion = 60 + 0.20 × 10 = 62`. `T = 62 + 0.50 × 1.0 × 0.60 × (95.5 − 62) = 72.05`.
-4. `k = 1.5 (gullible) × 1.5 (charismatic) × 1.8 (Square, same shape) × 1.0 × 1.0 (repeat, 1 earlier source) × 1.0 = 4.05`. `alpha = min(0.50, 0.10 × 4.05) = 0.405`.
-5. Bo's perception: `50 + 0.405 × 22.05 = 58.9`. Heard: `(88 × 1 + 91) / 2 = 89.5`.
-6. Bo's interest: his news is 1 round old, `novelty = 0.62`, and `min(0.50, 5 × 0.405 × 0.62) = 0.50`. The claim sounds like `50 + 91/2 = 95.5`, so `20 + 0.50 × 75.5 = 57.75`.
-7. Suppose the product ships next, with `delivered = 50`. Bo: `gap = 50 − 89.5 = −39.5`, loss `2.0 × 0.6 = 1.2`, perception `58.9 − 0.13 × 1.2 × 39.5 = 52.7`. His interest stays at 57.75 (before decay). No promise was kept, so nothing is added. From now on Bo talks about a product worth 50.
-8. `90 − 50 = 40 > 15`: `broken = 1`, `credibility = 0.80` for the rest of the run.
+1. Ada's `keen = 0.35 + 0.42 × 0.40 + 0.20 × 10/50 = 0.558`. The news is 2 rounds old: `novelty = 0.08 + 0.92 × e^(−2/1.9) = 0.4`. `pActive = 0.224`. Roll 0.21, acts. `pPost = 0.28 × 0.20 = 0.056`. Roll 0.70, so she talks.
+2. Drift: no credulity tag, so `c_told = 90`.
+3. Tone: `T = 60 + 0.40 × 10 = 64`.
+4. `k = 1.5 (gullible) × 1.5 (charismatic) × 1.8 (Square, same shape) × 1.0 (repeat, 1 earlier source) = 4.05`. `alpha = min(0.50, 0.125 × 4.05) = 0.5`.
+5. Bo's perception: `50 + 0.5 × 14 = 57`. Heard: `(88 × 1 + 90) / 2 = 89`.
+6. Bo's interest: his news is 1 round old, `novelty = 0.62`, and `min(0.50, 5.0 × 0.506 × 0.62) = 0.50`. The claim sounds like `50 + 90/2 = 95`, so `20 + 0.50 × 75 = 57.5`.
+7. Suppose the product ships next, with `delivered = 50`. Bo has a 58% chance to try it, and does. `gap = 50 − 89 = −39`, loss `2.0 × 0.5 = 1`, perception `57 − 0.22 × 1 × 39 = 48.4`. No promise was kept, so nothing is added. `90 − 50 = 40 > 15`: `broken = 1`, `credibility = 0.90` for the rest of the run.
+8. Cy, a `skeptic` at perception 50 who expected 90, did not try it. Bo tells him. Bo blows things up, so Cy hears the product is worth `50 + 17.0 = 67`, from someone he half believes: `k = 0.6`. Bo's tone moves Cy to `50 + 0.075 × (47.8 − 50) = 49.8`. Then `gap = 67 − 90 = −23`, and Cy loses `0.6 × 0.22 × 2.0 × 2.0 × 23 = 12.1`: he ends at 37.7.
 
-Bo, who makes excuses, gives back 6 of the 9 points the hype won. A skeptic in his place would lose 15 and end up thinking less of the company than before. So would an average blob, who would lose 10.
+Bo, who makes excuses, ends up 1.6 points below where he started. Cy never touched the product and ends up 12.3 below: word of mouth did that.

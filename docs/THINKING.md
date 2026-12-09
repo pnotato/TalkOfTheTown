@@ -66,16 +66,16 @@ POST /api/run {seed, choices, voice}
 ## Scheduling the telephone game
 
 A retelling can't be written until the words it repeats exist. `Narrate` walks the run once, in the order the sim played it, and gives each event at most one dependency:
-- **A talk or post** depends on the event its teller last heard the story from. If there is none, the teller heard it from the company, and the company's announcement is the source. From the ship on, what came before no longer counts: the teller has seen the product for themselves.
+- **A talk or post** depends on the event its teller last heard the story from. If there is none, the teller heard it from the company, and the company's announcement is the source. From the ship on, what came before no longer counts: the teller has tried the product, or has heard from someone how it turned out.
 - **A scroll** depends on the post it read.
 
 Every event then starts as soon as its dependency is written. Chains restart with each story, so a run is only as slow as its longest chain of retellings, not its number of rounds:
 
 | Seed 1, first option of every story *(measured)* | |
 |---|---:|
-| Events narrated | 721 (598 talks, 70 posts, 53 scrolls) |
-| Retellings of words heard earlier the same round | 18% |
-| Longest chain of retellings in one story | 6 calls |
+| Events narrated | 681 (554 talks, 70 posts, 57 scrolls) |
+| Retellings of words heard earlier the same round | 21% |
+| Longest chain of retellings in one story | 7 calls |
 
 ## What the model sees
 

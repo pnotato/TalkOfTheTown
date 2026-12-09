@@ -16,12 +16,11 @@ var Channels = [...]Channel{ChannelTalk, ChannelPost, ChannelCompany}
 
 // Retelling is the input to one retelling by a blob.
 type Retelling struct {
-	Teller           int     // blob id
-	Listener         int     // blob id, or NoListener for a post
-	TellerTraits     []Trait // teller's tags
-	TellerPerception float64 // teller's current perception, 0–100
-	Heard            float64 // claim strength the teller believes, 0–100
-	Channel          Channel // ChannelTalk or ChannelPost
+	Teller       int     // blob id
+	Listener     int     // blob id, or NoListener for a post
+	TellerTraits []Trait // teller's tags
+	Heard        float64 // claim strength the teller believes, 0–100
+	Channel      Channel // ChannelTalk or ChannelPost
 }
 
 // NoListener marks a Retelling that is a post with many readers.
@@ -41,25 +40,19 @@ type Brain interface {
 
 // MODEL.md#drift
 const (
-	DriftGullible   = 8.0  // points a gullible teller adds
-	DriftSkeptic    = -6.0 // points a skeptic takes off
-	DriftPost       = 2.0  // extra points in a post
-	DriftPerception = 0.10 // per point of the teller's perception above 50
+	DriftLean = 17.0 // points a gullible teller adds, and a skeptic takes off
 )
 
 // StubBrain applies MODEL.md#drift with no model calls.
 type StubBrain struct{}
 
 func (StubBrain) Retell(r Retelling) Told {
-	drift := DriftPerception * (r.TellerPerception - 50)
+	drift := 0.0
 	switch {
 	case slices.Contains(r.TellerTraits, TraitGullible):
-		drift += DriftGullible
+		drift += DriftLean
 	case slices.Contains(r.TellerTraits, TraitSkeptic):
-		drift += DriftSkeptic
-	}
-	if r.Channel == ChannelPost {
-		drift += DriftPost
+		drift -= DriftLean
 	}
 	return Told{Strength: clampScore(r.Heard + drift)}
 }

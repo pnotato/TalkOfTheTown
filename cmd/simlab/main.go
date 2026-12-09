@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -29,6 +30,31 @@ import (
 type strategy struct {
 	name string
 	pick func(k int, opts []content.Option, rng *rand.Rand) content.Option
+	mod  func(*sim.Config) // what to change about the game, or nil
+}
+
+// literal is a brain that repeats what it heard word for word.
+type literal struct{}
+
+func (literal) Retell(r sim.Retelling) sim.Told { return sim.Told{Strength: r.Heard} }
+
+func muted(c *sim.Config)     { c.MuteGossip = true }
+func driftless(c *sim.Config) { c.Brain = literal{} }
+
+// experiments are played for the targets, to see what one part of the model does.
+var experiments = []strategy{
+	{"honest muted", honest, muted},
+	{"bold muted", boldest, muted},
+	{"honest driftless", honest, driftless},
+	{"bold driftless", boldest, driftless},
+	// The first story's boldest claim, five times over.
+	{"wolf", boldest, func(c *sim.Config) {
+		ms := slices.Clone(c.Announcements.Moments)
+		for k := range ms {
+			ms[k].Options = ms[0].Options
+		}
+		c.Announcements.Moments = ms
+	}},
 }
 
 func byGap(opts []content.Option, better func(a, b int) bool) content.Option {
@@ -52,27 +78,27 @@ func boldest(_ int, o []content.Option, _ *rand.Rand) content.Option {
 }
 
 var strategies = []strategy{
-	{"honest", honest},
-	{"bold", boldest},
+	{"honest", honest, nil},
+	{"bold", boldest, nil},
 	// Lowest claim on offer: under-promises where it can, honest otherwise.
 	{"modest", func(_ int, o []content.Option, _ *rand.Rand) content.Option {
 		return byGap(o, func(a, b int) bool { return a < b })
-	}},
+	}, nil},
 	// Bold for the first two stories, honest after.
 	{"mixed", func(k int, o []content.Option, rng *rand.Rand) content.Option {
 		if k < 2 {
 			return boldest(k, o, rng)
 		}
 		return honest(k, o, rng)
-	}},
+	}, nil},
 	// Bold once, honest after: how long one broken promise is remembered.
 	{"once", func(k int, o []content.Option, rng *rand.Rand) content.Option {
 		if k == 0 {
 			return boldest(k, o, rng)
 		}
 		return honest(k, o, rng)
-	}},
-	{"random", func(_ int, o []content.Option, rng *rand.Rand) content.Option { return o[rng.IntN(len(o))] }},
+	}, nil},
+	{"random", func(_ int, o []content.Option, rng *rand.Rand) content.Option { return o[rng.IntN(len(o))] }, nil},
 }
 
 func main() {
@@ -92,13 +118,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	results := make([][]*result, len(strategies)) // [strategy][seed-1]
+	play, check := strategies, *targets || *out != ""
+	if check {
+		play = slices.Concat(strategies, experiments)
+	}
+	results := make([][]*result, len(play)) // [strategy][seed-1]
 	for i := range results {
 		results[i] = make([]*result, *seeds)
 	}
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, runtime.NumCPU())
-	for si, st := range strategies {
+	for si, st := range play {
 		for n := range *seeds {
 			wg.Add(1)
 			go func() {
@@ -107,11 +137,15 @@ func main() {
 				defer func() { <-sem }()
 				seed := uint64(*first + n)
 				rng := rand.New(rand.NewPCG(seed, 99)) // choices only
+				cfg := sim.Config{Map: *mapName, Announcements: a, Brain: sim.StubBrain{}}
+				if st.mod != nil {
+					st.mod(&cfg)
+				}
 				choices := make([]string, len(a.Moments))
-				for k, m := range a.Moments {
+				for k, m := range cfg.Announcements.Moments {
 					choices[k] = st.pick(k, m.Options, rng).ID
 				}
-				l, err := sim.RunMap(*mapName, seed, choices, sim.StubBrain{})
+				l, err := sim.RunConfig(cfg, seed, choices)
 				if err != nil {
 					log.Fatalf("%s seed %d: %v", st.name, seed, err)
 				}
@@ -121,10 +155,15 @@ func main() {
 	}
 	wg.Wait()
 
+	var tested []target
+	if check {
+		tested = checkTargets(play, results)
+	}
+	results = results[:len(strategies)]
 	sum := summarise(results)
 	switch {
 	case *targets:
-		printTargets(results)
+		printTargets(tested)
 		if *curves {
 			printCurves(results)
 		}
@@ -146,7 +185,7 @@ func main() {
 		"metrics.csv": metricRows(sum),
 		"runs.csv":    runRows(results, *first),
 		"series.csv":  seriesRows(results),
-		"targets.csv": targetRows(checkTargets(results)),
+		"targets.csv": targetRows(tested),
 		"cycle.csv":   cycleRows(results),
 		"blobs.csv":   blobRows(results, *first),
 	} {

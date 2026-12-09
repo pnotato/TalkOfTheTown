@@ -114,11 +114,12 @@ Each round a blob talks, posts, scrolls social media, or idles.
 - A small let-down disappoints; a big one enrages *(design)*.
 
 **When the product ships**
-- Perception moves by the gap between what was claimed and what was delivered [29].
+- The blobs most interested try the product; the rest learn how it turned out by word of mouth *(design)*.
+- Perception moves by the gap between what a blob heard and what it learns was delivered [29].
 - Blobs at the extremes (very happy or very angry) talk the most [30].
 - Losses hit harder than gains [31].
 - A debunked claim never fully wears off [32].
-- Each broken promise makes the next claim land worse [33], [34].
+- Each broken promise makes the next claim land worse, and get less attention [33], [34].
 
 ## References
 

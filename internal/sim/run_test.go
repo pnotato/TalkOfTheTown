@@ -83,7 +83,7 @@ func TestRunMomentsShipAndBreak(t *testing.T) {
 			t.Fatalf("moment %d: %+v", k, m)
 		}
 	}
-	if c := l.Moments[4].Credibility; !near(c, 0.32768) {
+	if c := l.Moments[4].Credibility; !near(c, math.Pow(CredPerBroken, 5)) {
 		t.Fatalf("credibility after 5 broken = %v", c)
 	}
 	if mustRun(t, 1, allHonest).Moments[4].Credibility != 1 {
@@ -109,22 +109,42 @@ func TestBoldVersusHonest(t *testing.T) {
 	}
 }
 
-// MODEL.md#worked-example steps 7–8.
-func TestShipWorkedExample(t *testing.T) {
-	st := NewState(Town{Blobs: []Blob{{ID: 0, FamilyID: NoFamily}}}, StubBrain{})
-	st.Town.Blobs[0].Traits = []Trait{TraitGullible}
-	st.blobs[0] = blobState{perception: 58.9, interest: 57.75, heard: 89.5, hasHeard: true, sources: map[int]bool{}}
-	st.ship(90, 50)
-	b := st.blobs[0]
-	if !near(b.perception, 58.9-0.13*2*0.6*39.5) || b.interest != 57.75 {
-		t.Fatalf("p=%v i=%v, want 52.7, 57.75", b.perception, b.interest)
+// shipToAll ships to a town where everyone who heard of the product tries it.
+func shipToAll(s *State, claimed, delivered float64) {
+	for i := range s.blobs {
+		s.blobs[i].interest += 100
 	}
-	if st.Broken != 1 || !near(st.Credibility, 0.80) {
-		t.Fatalf("broken=%d cred=%v", st.Broken, st.Credibility)
+	s.ship(claimed, delivered, NewRNG(1))
+	for i := range s.blobs {
+		s.blobs[i].interest -= 100
 	}
 }
 
-func TestShipTable(t *testing.T) {
+// MODEL.md#worked-example steps 7–8.
+func TestShipWorkedExample(t *testing.T) {
+	bo, cy := calmBlob(0), calmBlob(1)
+	bo.Traits, cy.Traits = []Trait{TraitGullible}, []Trait{TraitSkeptic}
+	st := NewState(Town{Blobs: []Blob{bo, cy}}, StubBrain{})
+	st.blobs[0] = blobState{perception: 57, interest: 100, heard: 89, hasHeard: true, sources: map[int]bool{}}
+	st.blobs[1] = blobState{perception: 50, interest: 0, heard: 90, hasHeard: true, sources: map[int]bool{}}
+	if tried := st.ship(90, 50, NewRNG(1)); !slices.Equal(tried, []int{0}) {
+		t.Fatalf("tried it: %v, want only Bo", tried)
+	}
+	if p := st.blobs[0].perception; !near(p, 57-0.22*2*0.5*39) {
+		t.Fatalf("p=%v, want 48.42", p)
+	}
+	if st.Broken != 1 || !near(st.Credibility, 0.90) {
+		t.Fatalf("broken=%d cred=%v", st.Broken, st.Credibility)
+	}
+	told := StubBrain{}.Retell(Retelling{TellerTraits: bo.Traits, Heard: st.blobs[0].heard}).Strength
+	st.hear(1, 0, told, retellTone(st.blobs[0].perception), ChannelTalk, calmOnly)
+	after := 50 + 0.075*(retellTone(57-0.22*2*0.5*39)-50)
+	if p := st.blobs[1].perception; !near(p, after-0.6*0.22*2*2*23) {
+		t.Fatalf("p=%v, want 37.7", p)
+	}
+}
+
+func TestVerdictTable(t *testing.T) {
 	for _, c := range []struct {
 		name               string
 		heard              float64
@@ -133,16 +153,18 @@ func TestShipTable(t *testing.T) {
 		wantP              float64
 		wantBroken         int
 	}{
-		{"gain, heard", 40, true, 50, 60, 50 + 0.13*20 + 0.05*60, 0},
-		{"unheard, half weight", 0, false, 70, 50, 50 - 0.5*0.13*2*20, 1},
-		{"exactly 15 not broken", 0, false, 65, 50, 50 - 0.5*0.13*2*15 + 0.5*0.05*50, 0},
-		{"big let-down", 100, true, 100, 0, 50 - 0.13*2*100, 1},
+		{"gain", 40, true, 50, 60, 50 + 0.22*20 + 0.15*60, 0},
+		{"as promised", 60, true, 60, 60, 50 + 0.15*60, 0},
+		{"let down within reason", 65, true, 65, 50, 50 - 0.22*2*15 + 0.15*50, 0},
+		{"let down by a wild version", 80, true, 60, 60, 50 - 0.22*2*20, 0},
+		{"big let-down", 100, true, 100, 0, 50 - 0.22*2*100, 1},
+		{"unheard", 0, false, 70, 50, 50, 1},
 	} {
-		st := NewState(Town{Blobs: []Blob{{ID: 0, FamilyID: NoFamily}}}, StubBrain{})
+		st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
 		st.blobs[0] = blobState{perception: 50, interest: 20, heard: c.heard, hasHeard: c.hasHeard, sources: map[int]bool{}}
-		st.ship(c.claimed, c.delivered)
+		shipToAll(st, c.claimed, c.delivered)
 		if b := st.blobs[0]; !near(b.perception, c.wantP) || b.interest != 20 || st.Broken != c.wantBroken {
-			t.Errorf("%s: p=%v i=%v broken=%d", c.name, b.perception, b.interest, st.Broken)
+			t.Errorf("%s: p=%v i=%v broken=%d, want p=%v", c.name, b.perception, b.interest, st.Broken, c.wantP)
 		}
 	}
 }
@@ -150,7 +172,7 @@ func TestShipTable(t *testing.T) {
 func TestShipClampsAtZero(t *testing.T) {
 	st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
 	st.blobs[0].perception, st.blobs[0].heard, st.blobs[0].hasHeard = 10, 100, true
-	st.ship(100, 0)
+	shipToAll(st, 100, 0)
 	if p := st.blobs[0].perception; p != 0 {
 		t.Errorf("perception %v, want 0", p)
 	}
@@ -162,7 +184,8 @@ func TestShipLossFollowsIre(t *testing.T) {
 		b := calmBlob(0)
 		b.Perception, b.Traits = 60, tr
 		st := NewState(Town{Blobs: []Blob{b}}, StubBrain{})
-		st.ship(90, 50)
+		st.blobs[0].heard, st.blobs[0].hasHeard = 90, true
+		shipToAll(st, 90, 50)
 		return 60 - st.blobs[0].perception
 	}
 	if !near(loss(TraitSkeptic), IreSkeptic*loss()) || !near(loss(TraitGullible), IreGullible*loss()) {
@@ -170,29 +193,135 @@ func TestShipLossFollowsIre(t *testing.T) {
 	}
 }
 
-// MODEL.md#shipping: from the ship on, the town talks about the product, not the claim.
+// MODEL.md#shipping: the interested try the product, and from then on its story replaces the claim's.
 func TestShipReplacesTheStory(t *testing.T) {
-	st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1)}}, StubBrain{})
+	st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1), calmBlob(2)}}, StubBrain{})
 	st.Round = 8
-	st.blobs[0].heard, st.blobs[0].hasHeard = 95, true
+	st.blobs[0].interest, st.blobs[0].heard, st.blobs[0].hasHeard = 100, 95, true
+	st.blobs[1].interest, st.blobs[1].heard, st.blobs[1].hasHeard = 0, 95, true
+	st.blobs[2].interest = 100
 	st.blobs[0].sources = map[int]bool{1: true, 7: true}
 	st.feed = []feedPost{{from: 0, claim: 95}}
-	st.ship(90, 40)
+	if tried := st.ship(90, 40, NewRNG(1)); !slices.Equal(tried, []int{0}) {
+		t.Errorf("tried it: %v, want the interested blob that had heard", tried)
+	}
 	if len(st.feed) != 0 || !st.shipped {
 		t.Errorf("after the ship: %d old posts in the feed, shipped %v", len(st.feed), st.shipped)
 	}
-	for i, b := range st.blobs {
-		if b.heard != 40 || !b.hasHeard || b.newsAt != 8 || len(b.sources) != 1 || !b.sources[CompanyID] {
-			t.Errorf("blob %d after the ship: %+v", i, b)
-		}
+	if b := st.blobs[0]; b.heard != 40 || !b.hasHeard || b.expects || b.newsAt != 8 || len(b.sources) != 1 || !b.sources[CompanyID] {
+		t.Errorf("who tried it: %+v", b)
 	}
-	// The blob that had heard more than the claim is more surprised than the one that heard nothing.
-	if st.blobs[0].spark <= st.blobs[1].spark || st.blobs[0].spark > 1 {
-		t.Errorf("sparks %v and %v", st.blobs[0].spark, st.blobs[1].spark)
+	if b := st.blobs[1]; b.hasHeard || !b.expects || b.expected != 95 {
+		t.Errorf("who had heard but did not try it: %+v", b)
+	}
+	if b := st.blobs[2]; b.hasHeard || b.expects {
+		t.Errorf("who had not heard: %+v", b)
 	}
 	st.announce(50, NewRNG(1))
-	if st.shipped {
-		t.Error("a new story starts unshipped")
+	if st.shipped || st.blobs[1].expects {
+		t.Error("a new story starts unshipped, and the last one is forgotten")
+	}
+}
+
+// MODEL.md#shipping: a blob that did not try the product learns how it turned out from the first
+// blob to tell it, and judges that against what it expected, once.
+func TestVerdictByWordOfMouth(t *testing.T) {
+	hear := func(mute bool, times int) float64 {
+		st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1)}}, StubBrain{})
+		st.muteGossip = mute
+		st.blobs[0].interest, st.blobs[0].perception, st.blobs[0].heard, st.blobs[0].hasHeard = 0, 60, 90, true
+		st.ship(90, 50, NewRNG(1))
+		for range times {
+			st.hear(0, 1, 50, 60, ChannelTalk, calmOnly)
+		}
+		return 60 - st.blobs[0].perception
+	}
+	if once := hear(false, 1); !near(once, 0.22*2*40) {
+		t.Errorf("first word of it cost %v", once)
+	}
+	if once, twice := hear(false, 1), hear(false, 2); twice > once {
+		t.Errorf("hearing it again cost %v more", twice-once)
+	}
+	if lost := hear(true, 2); lost != 0 {
+		t.Errorf("muted gossip cost %v", lost)
+	}
+}
+
+// Word of mouth is what the game is about: it must change how runs end. MODEL.md#design-goals
+func TestGossipMatters(t *testing.T) {
+	a, err := content.LoadAnnouncements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	effect := func(choices []string) float64 {
+		const seeds = 10
+		d := 0.0
+		for seed := uint64(1); seed <= seeds; seed++ {
+			muted, err := RunConfig(Config{Announcements: a, Brain: StubBrain{}, MuteGossip: true}, seed, choices)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d += (mustRun(t, seed, choices).Rounds[RunRounds-1].AvgPerception - muted.Rounds[RunRounds-1].AvgPerception) / seeds
+		}
+		return d
+	}
+	bold, honest := effect(allBold), effect(allHonest)
+	t.Logf("gossip moves final perception by %+.1f (bold), %+.1f (honest)", bold, honest)
+	if bold > -4 || honest < -1 {
+		t.Errorf("gossip moves final perception by %+.1f (bold), %+.1f (honest)", bold, honest)
+	}
+}
+
+// A company that keeps crying wolf does not get louder for it. MODEL.md#novelty
+func TestCryingWolfGetsOld(t *testing.T) {
+	a, err := content.LoadAnnouncements()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Moments = slices.Clone(a.Moments)
+	for k := range a.Moments {
+		a.Moments[k].Options = a.Moments[0].Options
+	}
+	choices := slices.Repeat(allBold[:1], len(a.Moments))
+	var talk [RunRounds / MomentEvery]float64
+	for seed := uint64(1); seed <= 10; seed++ {
+		l, err := RunConfig(Config{Announcements: a, Brain: StubBrain{}}, seed, choices)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r, rd := range l.Rounds {
+			talk[r/MomentEvery] += float64(len(rd.Events))
+		}
+	}
+	if talk[4] > 1.1*talk[0] {
+		t.Errorf("talk per story for the same claim five times: %v", talk)
+	}
+}
+
+// People mostly talk to people near their own age, and a lot to who they live with.
+// MODEL.md#partner-choice
+func TestWhoTalksToWhom(t *testing.T) {
+	var talks, age, home float64
+	for seed := uint64(1); seed <= 10; seed++ {
+		l := mustRun(t, seed, allHonest)
+		for _, r := range l.Rounds {
+			for _, e := range r.Events {
+				if e.Post || e.Scroll {
+					continue
+				}
+				talks++
+				A, B := l.Town.Blobs[e.From], l.Town.Blobs[e.To[0]]
+				age += pick(nearAge(A, B), 1, 0)
+				home += pick(A.HomeID == B.HomeID, 1, 0)
+			}
+		}
+	}
+	t.Logf("%.0f%% of talks near in age, %.0f%% at home", 100*age/talks, 100*home/talks)
+	if s := age / talks; s < 0.35 || s > 0.65 {
+		t.Errorf("%.0f%% of talks are near in age", 100*s)
+	}
+	if s := home / talks; s < 0.10 || s > 0.40 {
+		t.Errorf("%.0f%% of talks are at home", 100*s)
 	}
 }
 
@@ -203,8 +332,9 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 	var bold, honest [MomentEvery]float64 // talks and posts per cycle round
 	var before, after float64             // talks and posts in the round before and of each new story
 	var boldInterest, honestInterest, start float64
+	var boldEarly, honestEarly float64 // average interest over the first two stories
 	var boldEnd, honestEnd, boldDown, honestDown, boldHear, honestHear float64
-	measure := func(l RunLog, acts *[MomentEvery]float64, end, interest, down, hear *float64) {
+	measure := func(l RunLog, acts *[MomentEvery]float64, end, interest, early, down, hear *float64) {
 		for r, rd := range l.Rounds {
 			n := 0.0
 			for _, e := range rd.Events {
@@ -219,6 +349,9 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 				}
 			}
 			acts[r%MomentEvery] += n
+			if r < 2*MomentEvery {
+				*early += rd.AvgInterest / (2 * MomentEvery * seeds)
+			}
 			switch {
 			case r > 0 && r%MomentEvery == 0:
 				after += n
@@ -233,8 +366,8 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 		}
 	}
 	for seed := uint64(1); seed <= seeds; seed++ {
-		measure(mustRun(t, seed, allBold), &bold, &boldEnd, &boldInterest, &boldDown, &boldHear)
-		measure(mustRun(t, seed, allHonest), &honest, &honestEnd, &honestInterest, &honestDown, &honestHear)
+		measure(mustRun(t, seed, allBold), &bold, &boldEnd, &boldInterest, &boldEarly, &boldDown, &boldHear)
+		measure(mustRun(t, seed, allHonest), &honest, &honestEnd, &honestInterest, &honestEarly, &honestDown, &honestHear)
 	}
 	if after < 1.15*before {
 		t.Errorf("a new story should spike talk: %v acts in the round before, %v in its first", before, after)
@@ -262,18 +395,11 @@ func TestRunsBehaveLikeTowns(t *testing.T) {
 	if honestEnd < boldEnd+8 {
 		t.Errorf("final perception: honest %.1f, bold %.1f; honesty should pay", honestEnd, boldEnd)
 	}
-	if honestInterest < start+5 || boldInterest < honestInterest+1 {
-		t.Errorf("interest: start %.1f, honest end %.1f, bold end %.1f; news should build interest, and bold news more", start, honestInterest, boldInterest)
+	if honestInterest < start+5 || boldInterest < start+5 || math.Abs(boldInterest-honestInterest) > 10 {
+		t.Errorf("interest: start %.1f, honest end %.1f, bold end %.1f; news should build interest, bold news as much", start, honestInterest, boldInterest)
 	}
-}
-
-func TestCredibilityFloor(t *testing.T) {
-	st := NewState(Town{}, StubBrain{})
-	for range 10 {
-		st.ship(100, 0)
-	}
-	if st.Credibility != CredFloor {
-		t.Fatalf("cred = %v", st.Credibility)
+	if boldEarly < honestEarly+2 {
+		t.Errorf("interest in the first two stories: honest %.1f, bold %.1f; bold news should draw more", honestEarly, boldEarly)
 	}
 }
 
@@ -310,7 +436,7 @@ func TestRunRejectsBadContent(t *testing.T) {
 	noLabel.Label = "REAL"
 	short.Moments = good.Moments[:2]
 	for name, a := range map[string]content.Announcements{"label": noLabel, "few moments": short} {
-		if _, err := run(a, cityGraph(t), 1, allHonest[:2], StubBrain{}); err == nil {
+		if _, err := run(Config{Announcements: a, Brain: StubBrain{}}, cityGraph(t), 1, allHonest[:2]); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}

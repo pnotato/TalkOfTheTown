@@ -89,6 +89,7 @@ export interface MomentLog {
   broken: boolean;
   credibility: number;
   reached: number[];
+  tried: number[];
 }
 
 export interface Pending {

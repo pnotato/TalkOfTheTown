@@ -138,13 +138,14 @@ func measure(l *sim.RunLog) *result {
 
 	for _, m := range l.Moments {
 		heard, sources := make([]float64, N), make([]map[int]bool, N)
-		reached := 0
+		reached, knows := 0, make([]bool, N) // who has heard of the story at all
 		for i := range blobs {
 			sources[i] = map[int]bool{}
 		}
 		for _, i := range m.Reached {
 			heard[i], sources[i][sim.CompanyID] = float64(m.Claimed), true
 			reached++
+			knows[i] = true
 		}
 		byChannel["company"] += float64(reached)
 		cyc := make([]float64, len(cycleNames))
@@ -158,7 +159,10 @@ func measure(l *sim.RunLog) *result {
 					if len(sources[i]) > 0 {
 						ship = append(ship, heard[i])
 					}
-					heard[i], sources[i] = float64(m.Delivered), map[int]bool{sim.CompanyID: true}
+					heard[i], sources[i] = 0, map[int]bool{}
+				}
+				for _, i := range m.Tried {
+					heard[i], sources[i][sim.CompanyID] = float64(m.Delivered), true
 				}
 			}
 			var nt, np, ns float64
@@ -193,14 +197,13 @@ func measure(l *sim.RunLog) *result {
 				byChannel[h.channel]++
 				exposures[h.speaker]++
 				heardN[h.listener]++
-				if len(sources[h.listener]) == 0 {
+				if !knows[h.listener] {
 					reached++
-					heard[h.listener] = h.claim
+					knows[h.listener] = true
 					firstHeard[h.listener] += float64(r10) / float64(len(l.Moments))
-				} else {
-					n := float64(len(sources[h.listener]))
-					heard[h.listener] = (heard[h.listener]*n + h.claim) / (n + 1)
 				}
+				n := float64(len(sources[h.listener]))
+				heard[h.listener] = (heard[h.listener]*n + h.claim) / (n + 1)
 				sources[h.listener][h.speaker] = true
 				// A teller who dislikes the company, talking to someone who likes it more.
 				if h.channel == "talk" {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -154,6 +155,9 @@ func TestNarrateChainsWords(t *testing.T) {
 			product++
 			if !s.Story.Shipped || s.Source.Words != "" {
 				t.Fatalf("round %d: product source %+v, shipped %v", s.Round, s.Source, s.Story.Shipped)
+			}
+			if tried := l.Moments[s.Round/MomentEvery].Tried; !slices.Contains(tried, s.Speaker.ID) {
+				t.Fatalf("round %d: %s speaks of a product only %v tried", s.Round, s.Speaker.Name, tried)
 			}
 		case !v.early[i]:
 			t.Fatalf("round %d %s by %s: source words %q were never written (narrated out of order?)",

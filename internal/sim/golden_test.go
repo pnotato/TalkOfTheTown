@@ -344,7 +344,10 @@ func checkRunLog(t *testing.T, l RunLog, choices []string) {
 		if len(m.Reached) == 0 || !slices.IsSorted(m.Reached) || slices.Max(m.Reached) >= 100 {
 			t.Errorf("moment %d: the company reached %v", k, m.Reached)
 		}
-		if !(m.Credibility >= CredFloor && m.Credibility <= 1) {
+		if !slices.IsSorted(m.Tried) || len(m.Tried) == 0 || len(m.Tried) == 100 {
+			t.Errorf("moment %d: tried by %v", k, m.Tried)
+		}
+		if !(m.Credibility > 0 && m.Credibility <= 1) {
 			t.Errorf("moment %d: credibility %v", k, m.Credibility)
 		}
 	}

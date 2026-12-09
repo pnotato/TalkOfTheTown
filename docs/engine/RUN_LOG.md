@@ -162,8 +162,9 @@ The words never change a number: the formulas decide every event and score, then
 | `shipped` | boolean | Whether it has shipped (8 rounds after the announcement). |
 | `shippedRound` | number | The round it shipped at, or −1. |
 | `broken` | boolean | It shipped and `claimed − delivered > 15`: a broken promise. |
-| `credibility` | number | Town credibility after this ship (or now, if not shipped), 0.30–1.00. |
+| `credibility` | number | Town credibility after this ship (or now, if not shipped), 0.59–1.00. |
 | `reached` | number[] | Ids of the blobs the company told itself, ascending. Everyone else hears from other blobs. |
+| `tried` | number[] | Ids of the blobs that tried the product when it shipped, ascending; empty until then. Everyone else learns how it turned out from other blobs. |
 
 ### `next`
 

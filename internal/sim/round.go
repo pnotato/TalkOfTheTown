@@ -16,17 +16,16 @@ const (
 	SocQuiet          = 0.15
 	SocAverage        = 0.35
 	SocChatty         = 0.70
-	ActiveInterestW   = 0.50
+	ActiveInterestW   = 0.42
 	ActivePerceptionW = 0.20
 	ActiveCap         = 0.90
 )
 
 // MODEL.md#novelty
 const (
-	NoveltyFloor = 0.08   // share of its talk a blob keeps when the news is old
-	NoveltyTau   = 1.9    // rounds for the rest to fade to 1/e
-	ShipSpark    = 0.25   // how fresh a ship is when it is just what a blob heard
-	ShipSparkGap = 0.0015 // extra per point between what shipped and what it heard
+	NoveltyFloor = 0.08 // share of its talk a blob keeps when the news is old
+	NoveltyTau   = 1.9  // rounds for the rest to fade to 1/e
+	ShipSpark    = 0.58 // how fresh a ship is, next to an announcement's 1
 )
 
 // MODEL.md#posting
@@ -39,7 +38,7 @@ const (
 	PostYoungAge = 35
 	PostQuiet    = 0.10 // × the age's chance, by socialness tag
 	PostAverage  = 0.20
-	PostChatty   = 1.60
+	PostChatty   = 1.80
 )
 
 // MODEL.md#partner-choice
@@ -72,17 +71,15 @@ const (
 
 // MODEL.md#influence
 const (
-	AlphaPerK    = 0.10
+	AlphaPerK    = 0.125
 	AlphaCap     = 0.50
 	CredSkeptic  = 0.6
 	CredGullible = 1.5
 	PersWeak     = 0.6
 	PersStrong   = 1.5
-	ChannelW     = 1.0 // in person and company
 	ChannelPostW = 0.5
 	InterestRate = 5.0  // a hearing moves interest this many times as far as perception
-	ToneBend     = 0.20 // how much stronger a blob puts its opinion than it holds it
-	ToneHype     = 0.50 // weight of the claim's shine in a fan's retelling, until it ships
+	ToneBend     = 0.40 // how much stronger a blob puts its opinion than it holds it
 )
 
 // MODEL.md#repeat
@@ -107,8 +104,8 @@ const (
 
 // MODEL.md#decay
 const (
-	DecayRate        = 0.08 // interest, toward where the blob started
-	PerceptionReturn = 0.03 // perception, toward where the blob started: half-life 23 rounds
+	DecayRate        = 0.11  // interest, toward where the blob started
+	PerceptionReturn = 0.034 // perception, toward where the blob started: half-life 20 rounds
 )
 
 // MODEL.md#announcements
@@ -122,6 +119,8 @@ type blobState struct {
 	startP, startI       float64 // scores before the run
 	heard                float64
 	hasHeard             bool
+	expects              bool     // it heard of the product before the ship, and has not yet learned how it turned out
+	expected             float64  // what it heard
 	newsAt               int      // round of this blob's latest news: first hearing of the story, or its ship
 	spark                float64  // how fresh that news was, 0–1
 	feel                 feelings // MODEL.md#emotions
@@ -149,6 +148,7 @@ type State struct {
 	parentOf    map[[2]int]bool // {parent, child}; lookups only
 	feed        []feedPost      // posts since the latest announcement or ship, oldest first; MODEL.md#scrolling
 	shipped     bool            // the current story has shipped
+	muteGossip  bool            // Config.MuteGossip
 }
 
 // NewState starts a run on town. The town is not modified.
@@ -157,7 +157,7 @@ func NewState(t Town, brain Brain) *State {
 	s.blobs = make([]blobState, len(t.Blobs))
 	for i, b := range t.Blobs {
 		p, in := float64(b.Perception), float64(b.Interest)
-		s.blobs[i] = blobState{perception: p, interest: in, startP: p, startI: in, spark: 1,
+		s.blobs[i] = blobState{perception: p, interest: in, startP: p, startI: in,
 			feel: feelingsOf(b.Emotions), sources: map[int]bool{}}
 	}
 	for _, f := range t.Families {
@@ -177,7 +177,7 @@ func NewState(t Town, brain Brain) *State {
 func (s *State) announce(claimed float64, rng *rand.Rand) []int {
 	s.shipped = false
 	for i := range s.blobs {
-		s.blobs[i].hasHeard, s.blobs[i].heard = false, 0
+		s.blobs[i].hasHeard, s.blobs[i].heard, s.blobs[i].expects = false, 0, false
 		s.blobs[i].sources = map[int]bool{}
 	}
 	// Old stories live on only in perception, interest and credibility, so their posts leave the
@@ -331,50 +331,89 @@ func repeat(sources map[int]bool, sp int) float64 {
 	return 1.0
 }
 
-// kFeel is k from MODEL.md#influence without credibility, which is how hard a hearing moves
-// feelings (MODEL.md#emotions): a broken promise makes blobs doubt the company, not each other.
-func (s *State) kFeel(l, sp int, ch Channel) float64 {
-	cw := ChannelW
-	if ch == ChannelPost {
-		cw = ChannelPostW
+// sway is k from MODEL.md#influence: how hard blob l takes a hearing. Only the company's own words
+// land softer once it has lost credibility.
+func (s *State) sway(l, sp int, ch Channel) float64 {
+	k := cred(s.Town.Blobs[l]) * s.pers(sp) * s.trust(l, sp) * repeat(s.blobs[l].sources, sp)
+	switch {
+	case ch == ChannelPost:
+		k *= ChannelPostW
+	case sp == CompanyID:
+		k *= s.Credibility
 	}
-	return cred(s.Town.Blobs[l]) * s.pers(sp) * s.trust(l, sp) * cw * repeat(s.blobs[l].sources, sp)
+	return k
 }
 
 // claimTone is how good a claim of strength c sounds on its own. MODEL.md#influence
 func claimTone(c float64) float64 { return 50 + c/2 }
 
-// retellTone is T from MODEL.md#influence: the teller's own opinion, put a bit more strongly than it
-// is held. Until the product ships, a teller who likes a company people still believe also passes on
-// some of the claim's shine.
-func retellTone(tellerPerception, c, credibility float64, shipped bool) float64 {
-	opinion := clampScore(tellerPerception + ToneBend*(tellerPerception-50))
-	if shipped {
-		return opinion
-	}
-	return opinion + ToneHype*credibility*tellerPerception/100*(claimTone(c)-opinion)
+// retellTone is T from MODEL.md#influence: the teller's own opinion, put more strongly than it is
+// held.
+func retellTone(perception float64) float64 {
+	return clampScore(perception + ToneBend*(perception-50))
 }
 
 // hear applies one hearing (MODEL.md#influence) to listener l, and spreads the feelings it
 // carries (MODEL.md#emotions). Feelings never change a score.
 func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) {
-	kf := s.kFeel(l, sp, ch)
-	alpha := math.Min(AlphaCap, AlphaPerK*(kf*s.Credibility))
+	k := s.sway(l, sp, ch)
 	b := &s.blobs[l]
-	b.perception = clampScore(b.perception + alpha*(tone-b.perception))
-	blend(&b.feel, feel, math.Min(FeelCap, FeelRate*kf*arousal(feel)*math.Pow(ire(s.Town.Blobs[l]), feel[emoAnger]/100)))
+	before := b.perception
+	b.perception = clampScore(b.perception + math.Min(AlphaCap, AlphaPerK*k)*(tone-b.perception))
+	if b.expects {
+		s.verdict(l, c, math.Min(1, k))
+	}
+	if s.muteGossip && sp != CompanyID {
+		b.perception = before
+	}
+	stir(&b.feel, feel, math.Min(FeelCap, FeelRate*k*arousal(feel)*math.Pow(ire(s.Town.Blobs[l]), feel[emoAnger]/100)))
 	if !b.hasHeard {
 		b.heard, b.hasHeard = c, true
-		b.newsAt, b.spark = s.Round, 1
+		// A company that cries wolf gets less attention.
+		s.news(b, pick(s.shipped, ShipSpark, (1+s.Credibility)/2))
 	} else {
 		n := float64(len(b.sources))
 		b.heard = (b.heard*n + c) / (n + 1)
 	}
-	// Interest follows how exciting it sounds, believed or not, but old news stirs little.
-	rate := math.Min(AlphaCap, InterestRate*AlphaPerK*kf*novelty(b.spark, s.Round-b.newsAt))
+	// Interest follows how exciting it sounds, but old news, and news of a company nobody believes,
+	// stirs less.
+	rate := InterestRate * AlphaPerK * k * novelty(b.spark, s.Round-b.newsAt)
+	if sp != CompanyID {
+		rate *= s.Credibility // already in the company's k
+	}
+	rate = math.Min(AlphaCap, rate)
 	b.interest = clampScore(b.interest + rate*(claimTone(c)-b.interest))
 	b.sources[sp] = true
 }
+
+// news gives blob b news of freshness spark, unless what it already has is fresher.
+func (s *State) news(b *blobState, spark float64) {
+	if novelty(b.spark, s.Round-b.newsAt) < novelty(spark, 0) {
+		b.newsAt, b.spark = s.Round, spark
+	}
+}
+
+// verdict is blob i learning that the product is worth got, judged against what it expected. It
+// moves the blob by weight: 1 for trying the product itself. MODEL.md#shipping
+func (s *State) verdict(i int, got, weight float64) {
+	b := &s.blobs[i]
+	b.expects = false
+	gap, hard := got-b.expected, ire(s.Town.Blobs[i])
+	dp := GapPerception * gap
+	if gap < 0 {
+		dp *= LossWeight * hard
+	}
+	if kept(gap) {
+		dp += KeptPromise * got
+	}
+	b.perception = clampScore(b.perception + weight*dp)
+	m, rate := shipFeelings(gap, got, hard)
+	blend(&b.feel, m, weight*rate)
+}
+
+// kept reports whether a blob counts a promise as kept, where gap is what shipped minus what it
+// expected.
+func kept(gap float64) bool { return gap >= -BrokenThreshold }
 
 func (s *State) partner(a int, rng *rand.Rand) int {
 	A := s.Town.Blobs[a]
@@ -539,8 +578,8 @@ func (s *State) act(i int, B Blob, r *Round, rng *rand.Rand) bool {
 	if !posting {
 		listener = to[0]
 	}
-	c := s.brain.Retell(Retelling{Teller: i, Listener: listener, TellerTraits: B.Traits, TellerPerception: b.perception, Heard: b.heard, Channel: ch}).Strength
-	tone, feel := retellTone(b.perception, c, s.Credibility, s.shipped), toldFeelings(b.feel, c, s.Credibility)
+	c := s.brain.Retell(Retelling{Teller: i, Listener: listener, TellerTraits: B.Traits, Heard: b.heard, Channel: ch}).Strength
+	tone, feel := retellTone(b.perception), toldFeelings(b.feel, c)
 	e := RunEvent{From: i, To: to, Post: posting, Claim: round1(c), DP: []float64{}, DI: []float64{}, Replies: []string{}}
 	for _, l := range to {
 		p0, i0 := s.blobs[l].perception, s.blobs[l].interest

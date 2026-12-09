@@ -224,34 +224,34 @@ func TestWorkedExample(t *testing.T) {
 	st.blobs[0] = blobState{perception: 60, interest: 40, heard: 90, hasHeard: true, newsAt: 1, spark: 1, sources: map[int]bool{-1: true}}
 	st.blobs[1] = blobState{perception: 50, interest: 20, heard: 88, hasHeard: true, newsAt: 2, spark: 1, sources: map[int]bool{7: true}}
 
-	if p := st.pActive(0); math.Abs(p-0.237) > 0.001 {
-		t.Fatalf("pActive = %v, want 0.237", p)
+	if p := st.pActive(0); math.Abs(p-0.224) > 0.001 {
+		t.Fatalf("pActive = %v, want 0.224", p)
 	}
 	if p := pPost(ada); !near(p, 0.056) {
 		t.Fatalf("pPost = %v, want 0.056", p)
 	}
-	told := StubBrain{}.Retell(Retelling{Teller: 0, Listener: 1, TellerTraits: ada.Traits, TellerPerception: 60, Heard: 90, Channel: ChannelTalk})
-	if !near(told.Strength, 91) {
-		t.Fatalf("c_told = %v, want 91", told.Strength)
+	told := StubBrain{}.Retell(Retelling{Teller: 0, Listener: 1, TellerTraits: ada.Traits, Heard: 90, Channel: ChannelTalk})
+	if !near(told.Strength, 90) {
+		t.Fatalf("c_told = %v, want 90", told.Strength)
 	}
 	cases := []struct {
 		name      string
 		got, want float64
 	}{
-		{"tone", retellTone(60, 91, 1, false), 72.05},
-		{"k", st.kFeel(1, 0, ChannelTalk) * st.Credibility, 4.05},
+		{"tone", retellTone(60), 64},
+		{"k", st.sway(1, 0, ChannelTalk), 4.05},
 	}
 	for _, c := range cases {
 		if !near(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
 	}
-	st.hear(1, 0, 91, 72.05, ChannelTalk, calmOnly)
+	st.hear(1, 0, 90, 64, ChannelTalk, calmOnly)
 	b := st.blobs[1]
 	for _, c := range []struct {
 		name      string
 		got, want float64
-	}{{"interest", b.interest, 57.75}, {"perception", b.perception, 50 + 0.405*22.05}, {"heard", b.heard, 89.5}} {
+	}{{"interest", b.interest, 57.5}, {"perception", b.perception, 57}, {"heard", b.heard, 89}} {
 		if !near(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
@@ -335,25 +335,22 @@ func TestRepeat(t *testing.T) {
 }
 
 func TestStubDrift(t *testing.T) {
-	cases := []struct {
-		heard, perc float64
-		traits      []Trait
-		ch          Channel
-		want        float64
+	for _, c := range []struct {
+		heard  float64
+		traits []Trait
+		want   float64
 	}{
-		{90, 60, nil, ChannelTalk, 91},
-		{50, 50, nil, ChannelTalk, 50},
-		{50, 0, nil, ChannelTalk, 45},
-		{50, 50, []Trait{TraitGullible}, ChannelTalk, 58},
-		{50, 50, []Trait{TraitSkeptic}, ChannelTalk, 44},
-		{50, 100, []Trait{TraitChatty, TraitGullible}, ChannelPost, 65},
-		{99, 100, nil, ChannelPost, 100},
-		{1, 0, []Trait{TraitSkeptic}, ChannelTalk, 0},
-	}
-	for _, c := range cases {
-		got := StubBrain{}.Retell(Retelling{Heard: c.heard, TellerTraits: c.traits, TellerPerception: c.perc, Channel: c.ch}).Strength
-		if !near(got, c.want) {
-			t.Errorf("%+v: %v", c, got)
+		{90, nil, 90},
+		{50, []Trait{TraitGullible}, 67},
+		{50, []Trait{TraitChatty, TraitSkeptic}, 33},
+		{99, []Trait{TraitGullible}, 100},
+		{1, []Trait{TraitSkeptic}, 0},
+	} {
+		for _, ch := range []Channel{ChannelTalk, ChannelPost} {
+			got := StubBrain{}.Retell(Retelling{Heard: c.heard, TellerTraits: c.traits, Channel: ch}).Strength
+			if !near(got, c.want) {
+				t.Errorf("%+v: %v", c, got)
+			}
 		}
 	}
 }
@@ -380,7 +377,7 @@ func TestDecay(t *testing.T) {
 	st := NewState(town, StubBrain{})
 	st.blobs[0].interest, st.blobs[0].perception = 50, 40
 	r := st.Step(NewRNG(1))
-	if r.Interest[0] != 47.6 || r.Perception[0] != 40.9 { // MODEL.md#decay: 50 + 0.08×(20−50), 40 + 0.03×(70−40)
+	if r.Interest[0] != 46.7 || r.Perception[0] != 41 { // MODEL.md#decay: 50 + 0.11×(20−50), 40 + 0.034×(70−40)
 		t.Fatalf("got interest %v perception %v", r.Interest[0], r.Perception[0])
 	}
 	for range 300 {
@@ -412,7 +409,7 @@ func TestNoveltyFades(t *testing.T) {
 	st.hear(0, 1, 60, 50, ChannelTalk, calmOnly) // hearing it again is not news
 	old := st.pActive(0)
 	st.Round = 8
-	st.ship(60, 20)
+	shipToAll(st, 60, 20)
 	if shipped := st.pActive(0); old >= fresh || shipped <= old {
 		t.Errorf("pActive fresh %.3f, old %.3f, shipped %.3f", fresh, old, shipped)
 	}
@@ -422,7 +419,7 @@ func TestNoveltyFades(t *testing.T) {
 func TestOldNewsStirsLittleInterest(t *testing.T) {
 	gain := func(round int) float64 {
 		st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1)}}, StubBrain{})
-		st.blobs[0].hasHeard, st.blobs[0].heard = true, 80
+		st.blobs[0].hasHeard, st.blobs[0].heard, st.blobs[0].spark = true, 80, 1
 		st.Round = round
 		st.hear(0, 1, 80, 50, ChannelTalk, calmOnly)
 		return st.blobs[0].interest
@@ -432,37 +429,45 @@ func TestOldNewsStirsLittleInterest(t *testing.T) {
 	}
 }
 
-// MODEL.md#influence: people are curious about a company they no longer believe.
-func TestInterestIgnoresCredibility(t *testing.T) {
-	hear := func(credibility float64) blobState {
+// MODEL.md#influence: a company that lost its credibility is believed less and stirs less interest,
+// but what people think of each other's word does not change.
+func TestCredibility(t *testing.T) {
+	hear := func(credibility float64, from int, ch Channel) blobState {
 		st := NewState(Town{Blobs: []Blob{calmBlob(0), calmBlob(1)}}, StubBrain{})
 		st.Credibility = credibility
-		st.hear(0, 1, 80, 100, ChannelTalk, calmOnly)
+		st.hear(0, from, 80, 100, ch, calmOnly)
 		return st.blobs[0]
 	}
-	trusted, not := hear(1), hear(CredFloor)
-	if trusted.interest != not.interest || trusted.perception <= not.perception {
-		t.Errorf("interest %v and %v should match; perception %v should beat %v", trusted.interest, not.interest, trusted.perception, not.perception)
+	was, now := hear(1, CompanyID, ChannelCompany), hear(0.5, CompanyID, ChannelCompany)
+	if was.interest <= now.interest || was.perception <= now.perception || was.spark <= now.spark {
+		t.Errorf("the company's word: %+v, then %+v", was, now)
+	}
+	was, now = hear(1, 1, ChannelTalk), hear(0.5, 1, ChannelTalk)
+	if was.interest <= now.interest || was.perception != now.perception {
+		t.Errorf("a neighbour's word: %+v, then %+v", was, now)
 	}
 }
 
-// MODEL.md#influence: gossip carries the teller's opinion, up or down.
+// A ship, or word of it, never makes a blob that has fresher news less likely to talk.
+func TestNewsKeepsTheFresher(t *testing.T) {
+	for _, age := range []int{0, 6} {
+		st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
+		st.Round = 8
+		b := &st.blobs[0]
+		b.newsAt, b.spark, b.hasHeard, b.heard = 8-age, 1, true, 50
+		before := novelty(b.spark, age)
+		shipToAll(st, 50, 50)
+		if after := novelty(b.spark, st.Round-b.newsAt); after < before || (age > 0) != (after > before) {
+			t.Errorf("news %d rounds old: novelty %.3f, then %.3f after the ship", age, before, after)
+		}
+	}
+}
+
+// MODEL.md#influence: gossip carries the teller's opinion, up or down, more strongly than it is held.
 func TestRetellTone(t *testing.T) {
-	for _, c := range []struct {
-		name                 string
-		perception, claim, k float64
-		shipped              bool
-		want                 float64
-	}{
-		{"neutral, nothing to claim", 50, 0, 1, false, 50},
-		{"a fan hypes a bold claim", 80, 100, 1, false, 86 + 0.4*14},
-		{"less once the company has lost credibility", 80, 100, 0.5, false, 86 + 0.2*14},
-		{"not at all once it ships", 80, 100, 1, true, 86},
-		{"a critic drags it down", 20, 90, 0.8, false, 14 + 0.08*81},
-		{"clamped", 0, 100, 1, true, 0},
-	} {
-		if got := retellTone(c.perception, c.claim, c.k, c.shipped); !near(got, c.want) {
-			t.Errorf("%s: tone %v, want %v", c.name, got, c.want)
+	for _, c := range []struct{ perception, want float64 }{{50, 50}, {80, 92}, {20, 8}, {0, 0}, {100, 100}} {
+		if got := retellTone(c.perception); !near(got, c.want) {
+			t.Errorf("perception %v: tone %v, want %v", c.perception, got, c.want)
 		}
 	}
 }

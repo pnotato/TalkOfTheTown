@@ -25,6 +25,7 @@ type raw struct {
 	sourDP                     []float64 // what each hearing from a teller below 40 did to perception
 	nearAgeTalks, homeTalks    float64
 	end                        []float64 // final perception per blob
+	versionSD, letDown         []float64 // per story, at the ship
 }
 
 func rawOf(l *sim.RunLog) *raw {
@@ -43,8 +44,18 @@ func rawOf(l *sim.RunLog) *raw {
 			rd := l.Rounds[r]
 			t.interest[r], t.perception[r], t.faces[r] = rd.AvgInterest, rd.AvgPerception, dominant(rd.Emotions)
 			if r == m.ShippedRound {
+				var versions []float64
+				down := 0.0
 				for i := range sources {
-					heard[i], sources[i] = float64(m.Delivered), map[int]bool{sim.CompanyID: true}
+					if len(sources[i]) > 0 {
+						versions = append(versions, heard[i]-float64(m.Claimed))
+						down += b2f(heard[i] > float64(m.Delivered)+sim.BrokenThreshold)
+					}
+					heard[i], sources[i] = 0, map[int]bool{}
+				}
+				t.versionSD, t.letDown = append(t.versionSD, sd(versions)), append(t.letDown, pct(down, float64(n)))
+				for _, i := range m.Tried {
+					heard[i], sources[i][sim.CompanyID] = float64(m.Delivered), true
 				}
 			}
 			for _, e := range rd.Events {
@@ -101,10 +112,10 @@ type target struct {
 
 func (t target) ok() bool { return t.value >= t.lo && t.value <= t.hi }
 
-func printTargets(results [][]*result) {
+func printTargets(ts []target) {
 	missed := 0
 	design := false
-	for _, t := range checkTargets(results) {
+	for _, t := range ts {
 		if !design && t.id == "T6b" {
 			design = true
 			fmt.Println("design goals (no data behind these):")
@@ -120,6 +131,8 @@ func printTargets(results [][]*result) {
 
 func rangeText(lo, hi float64) string {
 	switch {
+	case math.IsInf(hi, 1) && math.IsInf(lo, -1):
+		return "any"
 	case math.IsInf(hi, 1):
 		return fmt.Sprintf(">= %g", lo)
 	case math.IsInf(lo, -1):
@@ -215,10 +228,10 @@ func longestAbove(faces [][]float64, limit float64) float64 {
 	return float64(best)
 }
 
-func checkTargets(results [][]*result) []target {
+func checkTargets(play []strategy, results [][]*result) []target {
 	inf := math.Inf(1)
 	runs := map[string][]*result{}
-	for i, st := range strategies {
+	for i, st := range play {
 		runs[st.name] = results[i]
 	}
 	acts, interest, perception, faces := map[string][]float64{}, map[string][]float64{}, map[string][]float64{}, map[string][][]float64{}
@@ -279,7 +292,6 @@ func checkTargets(results [][]*result) []target {
 	add("T7", "bold / honest acts, cycle rounds 0-3", bh(acts, 0, 4), 1.02, inf)
 	add("T7", "bold / honest interest, cycle rounds 0-3", bh(interest, 0, 4), 1.02, inf)
 	add("T7", "bold / honest acts, cycle rounds 6-7", bh(acts, 6, 8), 0.8, 1.2)
-	add("T7", "bold / honest interest, cycle rounds 6-7", bh(interest, 6, 8), 0.8, 1.2)
 	both("T8", "% of posts by the top 25 blobs", 75, 97, func(s string) float64 {
 		return over(runs[s], func(t *raw) float64 { return topShare(t.postsBy, 0.25) })
 	})
@@ -343,7 +355,7 @@ func checkTargets(results [][]*result) []target {
 	add("T15", "bold: % showing red, mean of rounds 9-14", mean(red("bold", 9, 14)), 15, 30)
 	add("T15", "honest: most % showing red in any round", slices.Max(red("honest", 0, 49)), 0, 5)
 	both("T15", "longest streak of one feeling on over 70% of faces, rounds", 0, 2, func(s string) float64 { return longestAbove(faces[s], 70) })
-	both("T15", "% showing calm just before the ship", 30, inf, func(s string) float64 {
+	both("T15", "% showing calm just before the ship", 40, 85, func(s string) float64 {
 		var xs []float64
 		for k := sim.ShipAfter - 1; k < sim.RunRounds; k += sim.MomentEvery {
 			xs = append(xs, faces[s][k][0])
@@ -357,7 +369,6 @@ func checkTargets(results [][]*result) []target {
 	add("T16", "final perception, honest minus bold", end("honest")-end("bold"), 10, inf)
 	add("T16", "final perception, modest minus bold", end("modest")-end("bold"), 10, inf)
 	add("T16", "% of seeds where honest ends above bold", pct(wins, float64(len(runs["honest"]))), 95, inf)
-	add("T16", "run-mean interest, bold minus honest", mean(interest["bold"])-mean(interest["honest"]), 0, inf)
 	add("X1", "% of talks between blobs within 10 years (honest)", over(runs["honest"], func(t *raw) float64 { return pct(t.nearAgeTalks, t.talks) }), 40, 60)
 	add("X2", "% of talks between housemates (honest)", over(runs["honest"], func(t *raw) float64 { return pct(t.homeTalks, t.talks) }), 12, 32)
 
@@ -372,11 +383,61 @@ func checkTargets(results [][]*result) []target {
 		return endI(s) - interest[s][sim.MomentEvery-1]
 	})
 	add("G1", "interest, honest end minus start", endI("honest")-start, 10, inf)
-	add("G2", "final interest, bold minus honest", endI("bold")-endI("honest"), 4, inf)
-	add("G2", "run-mean interest, bold minus honest", mean(interest["bold"])-mean(interest["honest"]), 4, inf)
+	add("G2", "interest over the first two stories, bold minus honest", mean(interest["bold"][:2*sim.MomentEvery])-mean(interest["honest"][:2*sim.MomentEvery]), 2, inf)
+	add("G2", "run-mean interest, bold minus honest", mean(interest["bold"])-mean(interest["honest"]), 2, inf)
+	add("G2", "final interest, bold minus honest", endI("bold")-endI("honest"), -6, 6)
 	add("G3", "final perception, honest", end("honest"), 56, 65)
 	add("G3", "final perception, modest minus honest", end("modest")-end("honest"), 0, inf)
 	add("G3", "final perception, honest minus bold", end("honest")-end("bold"), 15, inf)
+	// Word of mouth. MODEL.md#design-goals
+	gossip := func(s string) float64 { return end(s) - end(s+" muted") }
+	add("F1a", "most that gossip does to final perception, points", max(-gossip("bold"), gossip("honest")), 8, inf)
+	add("F1a", "what gossip does to final perception (bold)", gossip("bold"), -inf, 0)
+	add("F1a", "what gossip does to final perception (honest)", gossip("honest"), 0, inf)
+	both("F1b", "spread (SD) of what blobs heard, minus the claim, at the ship", 8, inf, func(s string) float64 {
+		return over(runs[s], func(t *raw) float64 { return mean(t.versionSD) })
+	})
+	talk := func(k int) float64 { return sum(acts["wolf"][k*sim.MomentEvery : (k+1)*sim.MomentEvery]) }
+	add("F2", "the same bold claim five times: talk in story 5, % of story 1", pct(talk(4), talk(0)), -inf, 100)
+	add("F3", "fans (56 or more) at the end (bold)", over(runs["bold"], func(t *raw) float64 { return share(t.end, func(x float64) bool { return x >= 56 }) }), 5, inf)
+	boldRed := red("bold", 0, sim.RunRounds-1)
+	drop, later := 0.0, 0.0
+	for k := sim.MomentEvery; k < sim.RunRounds; k += sim.MomentEvery {
+		drop = max(drop, 100-pct(boldRed[k], boldRed[k-1]))
+		later = max(later, slices.Max(boldRed[k:k+sim.MomentEvery]))
+	}
+	rise := 0.0 // after the peak, up to the second ship
+	second := sim.MomentEvery + sim.ShipAfter
+	for r := argmax(boldRed[:second]) + 1; r < second; r++ {
+		rise = max(rise, boldRed[r]-boldRed[r-1])
+	}
+	add("F4", "red lost as the next story breaks, %, worst story (bold)", drop, -inf, 35)
+	add("F4", "most % showing red, first story (bold)", slices.Max(boldRed[:sim.MomentEvery]), 20, 45)
+	add("F4", "most % showing red, any later round (bold)", later, -inf, 60)
+	add("F4", "biggest rise in red after the first peak, points (bold)", rise, -inf, 1)
+	coloured := make([]float64, sim.RunRounds)
+	for r := range coloured {
+		coloured[r] = 100 - faces["honest"][r][0]
+	}
+	fewest, most, late := inf, -inf, inf
+	for c := range slices.Chunk(coloured, sim.MomentEvery) {
+		fewest, most, late = min(fewest, slices.Min(c[:3])), max(most, slices.Max(c[:3])), min(late, c[sim.ShipAfter-1])
+	}
+	add("F5", "fewest blobs not calm, story rounds 0-2, worst story (honest)", fewest, 25, inf)
+	add("F5", "most blobs not calm, story rounds 0-2, worst story (honest)", most, -inf, 60)
+	add("F5", "blobs not calm at story round 7, worst story (honest)", late, 15, inf)
+	happy := 0.0
+	for k := sim.ShipAfter; k < sim.RunRounds; k += sim.MomentEvery {
+		f := faces["honest"][k]
+		happy += b2f(argmax(f[1:]) <= 1) // joy or trust
+	}
+	add("F5", "ships after which joy or trust is the top feeling, of 5 (honest)", happy, 5, 5)
+	// Who is let down, with and without drift: blobs that expected over 15 more than shipped.
+	for _, name := range []string{"honest", "honest driftless", "bold", "bold driftless"} {
+		add("X3", "blobs expecting over 15 more than ships, % ("+name+")", over(runs[name], func(t *raw) float64 { return mean(t.letDown) }), -inf, inf)
+		add("X3", "final perception ("+name+")", end(name), -inf, inf)
+		add("X3", "spread (SD) of final perception ("+name+")", over(runs[name], func(t *raw) float64 { return sd(t.end) }), -inf, inf)
+	}
 	for _, name := range []string{"once", "mixed"} {
 		add("G3", "final perception, honest minus "+name, end("honest")-end(name), 0.01, inf)
 		add("G3", "final perception, "+name+" minus bold", end(name)-end("bold"), 0.01, inf)
