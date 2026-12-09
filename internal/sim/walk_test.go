@@ -292,7 +292,7 @@ func watch(t *testing.T, w *walker, ticks int) walkStats {
 			case w.goal[i] != oldGoal[i]: // a new goal
 				h := g.Hops(w.at[i], w.goal[i])
 				wander := h >= WanderMinHops && h <= WanderMaxHops
-				if !g.GoalOK(w.goal[i]) || !wander && !atPlace(w, i) {
+				if !g.GoalOK(w.goal[i]) || !wander && !atPlace(w, i, oldGoal) {
 					t.Fatalf("tick %d: blob %d picks goal %d, %d hops away (GoalOK %v)", tick, i, w.goal[i], h, g.GoalOK(w.goal[i]))
 				}
 				if wasDwell[i] == 0 {
@@ -319,15 +319,20 @@ func watch(t *testing.T, w *walker, ticks int) walkStats {
 
 // atPlace reports whether blob i's goal is at one of its habits' places: its
 // parent's goal if it follows one, or else its home or a regular spot, on a
-// node where others can walk round it.
-func atPlace(w *walker, i int) bool {
+// node where others can walk round it. oldGoal is every blob's goal before the
+// tick.
+func atPlace(w *walker, i int, oldGoal []int) bool {
 	if w.habits == nil {
 		return false
 	}
 	h := w.habits[i]
-	if h.parent >= 0 {
-		// The parent may have set off again since, later in the same tick.
-		return true
+	if p := h.parent; p >= 0 {
+		// Goals change in id order, so a later parent had not set off yet.
+		c := w.goal[p]
+		if p > i {
+			c = oldGoal[p]
+		}
+		return w.g.Hops(c, w.goal[i]) <= PlaceHops
 	}
 	if !w.long[i] || !slices.Contains(w.stays, w.goal[i]) {
 		return false
