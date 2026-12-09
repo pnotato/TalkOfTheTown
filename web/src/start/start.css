@@ -1,16 +1,13 @@
 /*
  * The screens before the game: cover, setup and loading. Each is a newspaper page with the same
- * masthead and the same band across the bottom, drawn from the theme tokens in index.css.
+ * masthead and the same band across the bottom, drawn from the tokens in index.css.
  */
 .front {
   --page: clamp(16px, 2.6vw, 48px);
   --band: clamp(76px, 11vh, 108px);
-  /* Heavy rules: solid ink in Tabloid, three hairlines' worth of the edge elsewhere. */
+  /* Heavy rules: three edges thick, in solid ink. */
   --rule: calc(var(--edge-width) * 3) solid var(--edge);
-  --ground: var(--solid);
-  --on-ground: var(--on-solid);
-  --dots: 65%;
-  /* Dots that swell towards the bottom, one tile wide; a mask, so a theme's accent prints them. */
+  /* Dots that swell towards the bottom, one tile wide; a mask, so the accent prints them. */
   --halftone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 208'%3E%3Ccircle cx='8' cy='4' r='0.7'/%3E%3Ccircle cx='0' cy='12' r='0.85'/%3E%3Ccircle cx='16' cy='12' r='0.85'/%3E%3Ccircle cx='8' cy='20' r='1.04'/%3E%3Ccircle cx='0' cy='28' r='1.24'/%3E%3Ccircle cx='16' cy='28' r='1.24'/%3E%3Ccircle cx='8' cy='36' r='1.45'/%3E%3Ccircle cx='0' cy='44' r='1.67'/%3E%3Ccircle cx='16' cy='44' r='1.67'/%3E%3Ccircle cx='8' cy='52' r='1.9'/%3E%3Ccircle cx='0' cy='60' r='2.13'/%3E%3Ccircle cx='16' cy='60' r='2.13'/%3E%3Ccircle cx='8' cy='68' r='2.37'/%3E%3Ccircle cx='0' cy='76' r='2.61'/%3E%3Ccircle cx='16' cy='76' r='2.61'/%3E%3Ccircle cx='8' cy='84' r='2.86'/%3E%3Ccircle cx='0' cy='92' r='3.11'/%3E%3Ccircle cx='16' cy='92' r='3.11'/%3E%3Ccircle cx='8' cy='100' r='3.37'/%3E%3Ccircle cx='0' cy='108' r='3.62'/%3E%3Ccircle cx='16' cy='108' r='3.62'/%3E%3Ccircle cx='8' cy='116' r='3.88'/%3E%3Ccircle cx='0' cy='124' r='4.15'/%3E%3Ccircle cx='16' cy='124' r='4.15'/%3E%3Ccircle cx='8' cy='132' r='4.41'/%3E%3Ccircle cx='0' cy='140' r='4.68'/%3E%3Ccircle cx='16' cy='140' r='4.68'/%3E%3Ccircle cx='8' cy='148' r='4.95'/%3E%3Ccircle cx='0' cy='156' r='5.22'/%3E%3Ccircle cx='16' cy='156' r='5.22'/%3E%3Ccircle cx='8' cy='164' r='5.5'/%3E%3Ccircle cx='0' cy='172' r='5.77'/%3E%3Ccircle cx='16' cy='172' r='5.77'/%3E%3Ccircle cx='8' cy='180' r='6.05'/%3E%3Ccircle cx='0' cy='188' r='6.33'/%3E%3Ccircle cx='16' cy='188' r='6.33'/%3E%3Ccircle cx='8' cy='196' r='6.62'/%3E%3Ccircle cx='0' cy='204' r='6.9'/%3E%3Ccircle cx='16' cy='204' r='6.9'/%3E%3C/svg%3E");
   box-sizing: border-box;
   height: 100%;
@@ -24,16 +21,6 @@
   font:
     15px/1.35 var(--font-ui),
     sans-serif;
-}
-
-[data-theme="tabloid"] .front {
-  --dots: 100%;
-}
-
-/* Midnight's solid is white, which would outshine the page. */
-[data-theme="midnight"] .front {
-  --ground: var(--on-solid);
-  --on-ground: var(--solid);
 }
 
 .front .hud-icon {
@@ -100,7 +87,6 @@
   position: absolute;
   inset: 0;
   background: var(--accent);
-  opacity: var(--dots);
   -webkit-mask: var(--halftone) repeat-x 50% 100% / auto min(100%, 480px);
   mask: var(--halftone) repeat-x 50% 100% / auto min(100%, 480px);
   pointer-events: none;
@@ -205,28 +191,17 @@
 
 /*
  * The poster: a headline whose lines each fill the width of the page. --line-1 and --line-2 are
- * how wide a line sets in its own font size, measured in the theme's display face.
+ * how wide a line sets in its own font size, measured in the display face.
  */
 .poster {
-  --line-1: 6.6;
-  --line-2: 7.16;
-  --leading: 0.92;
-  --descent: 0.16em;
-  --marker: color-mix(in srgb, var(--accent) 45%, transparent);
+  --line-1: 5.61;
+  --line-2: 6.39;
   container-type: inline-size;
   flex: none;
   /* The poster cut at every size, or a small poster's letters set wider than measured. */
   font-variation-settings: "opsz" 96;
   margin: 1.6vh 0 0;
   text-align: center;
-}
-
-[data-theme="tabloid"] .poster {
-  --line-1: 5.61;
-  --line-2: 6.39;
-  --leading: 0.8;
-  --descent: 0px;
-  --marker: var(--accent);
 }
 
 .poster:focus {
@@ -237,9 +212,7 @@
 .poster-line {
   display: block;
   overflow: clip;
-  margin-bottom: calc(var(--descent) * -1);
-  padding-bottom: var(--descent);
-  line-height: var(--leading);
+  line-height: 0.8;
   white-space: nowrap;
 }
 
@@ -418,9 +391,13 @@
 }
 
 .pick:has(:checked) {
+  /* Ink on the highlighter is dark, even in dark mode. */
+  --ink: var(--on-accent);
+  --ink-soft: var(--on-accent);
   background: var(--pick);
+  color: var(--ink);
   box-shadow:
-    0 0 0 calc(var(--edge-width) + 1px) var(--ink),
+    0 0 0 calc(var(--edge-width) + 1px) var(--edge),
     var(--shadow-float);
   transform: none;
 }
@@ -517,12 +494,6 @@
 }
 
 [data-tone="hyped"] .pick-headline {
-  font-size: clamp(32px, min(5.2vh, 3.1vw), 60px);
-  line-height: 0.95;
-}
-
-/* Condensed type can shout louder in the same space. */
-[data-theme="tabloid"] [data-tone="hyped"] .pick-headline {
   font-size: clamp(38px, min(6.2vh, 3.8vw), 72px);
   line-height: 0.84;
 }
@@ -567,15 +538,10 @@
 }
 
 .front[data-screen="loading"] .poster {
-  --line-1: 7.7;
-}
-
-[data-theme="tabloid"] .front[data-screen="loading"] .poster {
   --line-1: 6.6;
 }
 
 .loading-deck {
-  /* Clear of a serif headline's descenders. */
   margin: clamp(22px, 2.6vw, 38px) 0 0;
   font-size: clamp(17px, 1.7vw, 24px);
   font-weight: 500;
