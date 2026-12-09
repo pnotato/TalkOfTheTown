@@ -1,30 +1,32 @@
 // Staging the run's conversations on the city's hex grid. The sim decides who talks to whom
 // (rounds[].events); the scene decides where they stand for it. Each in-person pair is given two
-// neighbouring hex cells — one each — near the pair's midpoint, so both walk a similar distance,
-// and the pair walks there over the first part of the round and talks on those cells for the rest.
-// The sim has blobs talk to whoever is near (docs/MODEL.md#partner-choice), so that walk is short.
+// neighbouring hex cells — one each — by where their paths end the round. The two hurry along
+// those paths over the first part of the round, and talk on their cells for the rest. The sim has
+// blobs talk to whoever is near (docs/MODEL.md#partner-choice), so the cells are close to both.
 // Now and then the nearest is far off; those two talk by phone and nobody crosses town for it.
+//
+// Near and far are always the sim's, never the display's. What is shown is the sim's path plus a
+// small offset and lag (displayAt), so a run of talks can't carry a blob away from its path.
 //
 // Everything here is pure and deterministic from the RunLog, so the same run always looks the
 // same (issue #18: meeting spots derived from the run, not invented). No three.js, so the tests
 // run under plain Node with the types stripped.
 import { type Point, SPOT_SPACING } from "./mapLayout.ts";
-import type { ReplayRun } from "./replay.ts";
+import { type Ground, positionAt, type ReplayRun } from "./replay.ts";
 
 /** A hex cell's neighbour sits one spacing away, give or take the log's 0.001 rounding. */
 const ADJACENT_SLACK = 0.06;
 
-/** The fraction of a round a pair spends walking to its cells before it starts talking. */
+/** The fraction of a round a pair spends getting to its cells before it starts talking. */
 export const MEET_FRACTION = 0.55;
 
 /**
  * The fraction of the next round a blob spends easing from where a conversation left it back onto
- * the sim's path. Staging moves a blob away from the path it walked in the sim, so the display has
- * to catch up; this keeps that catch-up continuous instead of a jump.
+ * the sim's path, so that it doesn't jump.
  */
 export const CATCH_UP_FRACTION = 0.5;
 
-/** A pair further apart than this at the start of the round talks by phone instead of meeting. */
+/** A pair further apart than this in the sim, both as a round starts and ends, talks by phone. */
 export const CALL_DISTANCE = 12;
 
 /** One staged in-person conversation. Node indices index the run's `map.nodes`. */
@@ -46,12 +48,16 @@ export interface ConversationRole {
   partner: number;
   /** The hex cell this blob stands on. */
   node: number;
+  /** How far along its path this round it gets before it turns off to its cell, in ticks. */
+  tick: number;
 }
 
 /** Where one blob is displayed over a round. */
 export interface BlobStage {
   /** Its display position at the start of the round. */
   from: Point;
+  /** How many ticks behind the sim it starts the round, left over from a conversation. */
+  lag: number;
   /** Its conversation this round, or null when it just walks the sim's path. */
   role: ConversationRole | null;
   /** Its side of a phone call this round, which it makes as it walks the sim's path. */
@@ -152,11 +158,12 @@ function nearestPair(
   return best;
 }
 
-/** Plans one round's staging: who meets where, given where everyone starts the round. */
+/** Plans one round's staging: who meets where, given how everyone is shown starting the round. */
 function planRound(
   run: ReplayRun,
   round: number,
   from: readonly Point[],
+  lag: readonly number[],
   pairs: readonly [number, number][],
 ): RoundStaging {
   const nodes = run.map.nodes;
@@ -196,18 +203,26 @@ function planRound(
     ) {
       continue;
     }
-    const [a, b] = [from[speaker], from[listener]];
-    if (squaredDistance(a.x, a.z, b.x, b.z) > CALL_DISTANCE * CALL_DISTANCE) {
+    // Close by at either end of the round, they meet: at the last moment they are still close.
+    const last = run.map.ticksPerRound;
+    const at = (b: number, tick: number) => nodePoint(nodes, paths[b][tick]);
+    const close = (tick: number) => {
+      const [p, q] = [at(speaker, tick), at(listener, tick)];
+      return squaredDistance(p.x, p.z, q.x, q.z) <= CALL_DISTANCE * CALL_DISTANCE;
+    };
+    if (!close(0) && !close(last)) {
       claimed[speaker] = 1;
       claimed[listener] = 1;
       calls[speaker] = "speaker";
       calls[listener] = "listener";
       continue;
     }
-    // Neither walks its path this round if they meet, so their own steps are not in the way.
+    let tick = last;
+    while (!close(tick)) tick--;
+    // Neither walks on while they talk, so their own steps are not in the way.
     walks(speaker, -1);
     walks(listener, -1);
-    const placement = nearestPair(pairs, nodes, used, a, b);
+    const placement = nearestPair(pairs, nodes, used, at(speaker, tick), at(listener, tick));
     if (!placement) {
       walks(speaker, 1);
       walks(listener, 1);
@@ -217,8 +232,8 @@ function planRound(
     used[placement.listenerNode] += 1;
     claimed[speaker] = 1;
     claimed[listener] = 1;
-    roles[speaker] = { speaker: true, partner: listener, node: placement.speakerNode };
-    roles[listener] = { speaker: false, partner: speaker, node: placement.listenerNode };
+    roles[speaker] = { speaker: true, partner: listener, node: placement.speakerNode, tick };
+    roles[listener] = { speaker: false, partner: speaker, node: placement.listenerNode, tick };
     conversations.push({
       speaker,
       listener,
@@ -232,7 +247,7 @@ function planRound(
     const role = roles[b];
     const path = paths[b];
     const end = role ? nodePoint(nodes, role.node) : nodePoint(nodes, path[path.length - 1]);
-    blobs.push({ from: from[b], role, call: calls[b], end });
+    blobs.push({ from: from[b], lag: lag[b], role, call: calls[b], end });
   }
   return { conversations, blobs };
 }
@@ -248,11 +263,66 @@ export function stageRun(run: ReplayRun): RoundStaging[] {
   const count = run.town.blobs.length;
   const pairs = adjacentPairs(run);
   let from: Point[] = Array.from({ length: count }, (_, b) => nodePoint(nodes, run.start[b]));
+  let lag: number[] = new Array(count).fill(0);
   const staged: RoundStaging[] = [];
   for (let round = 0; round < run.rounds.length; round++) {
-    const staging = planRound(run, round, from, pairs);
+    const staging = planRound(run, round, from, lag, pairs);
     staged.push(staging);
     from = staging.blobs.map((blob) => blob.end);
+    lag = staging.blobs.map(({ role }) => (role ? run.map.ticksPerRound - role.tick : 0));
   }
   return staged;
+}
+
+/** 0 → 0 → 1 → 1 with no jolt at either end. */
+function smooth(t: number) {
+  return t * t * (3 - 2 * t);
+}
+
+// Reused, so a frame's hundred lookups allocate nothing.
+const onPath = { x: 0, z: 0 };
+
+/**
+ * Writes where blob `b` is shown a fraction `frac` of the way through `round` into `out`, and
+ * returns `out`: on the sim's path, plus whatever is left of the offset and lag its last
+ * conversation gave it, or of what its next one will. With `snap` (reduced motion) it stays on
+ * the last whole tick's node, and goes to its conversation in one step.
+ */
+export function displayAt<T extends Ground>(
+  run: ReplayRun,
+  stage: BlobStage,
+  b: number,
+  round: number,
+  frac: number,
+  out: T,
+  snap = false,
+): T {
+  const ticks = run.map.ticksPerRound;
+  const start = round * ticks;
+  const { from, lag, role } = stage;
+  if (snap && !role) return positionAt(run, b, start + frac * ticks, out, true);
+
+  // How far it has got, to its cell or back onto its path, with no jolt and at a steady pace.
+  const along = Math.min(frac / (role ? MEET_FRACTION : CATCH_UP_FRACTION), 1);
+  const eased = snap ? Math.floor(along) : smooth(along);
+  const steady = snap ? Math.floor(along) : along;
+
+  // The offset it starts the round with, and the one it is heading for.
+  positionAt(run, b, start - lag, onPath);
+  const offX = from.x - onPath.x;
+  const offZ = from.z - onPath.z;
+  let toX = 0;
+  let toZ = 0;
+  if (role) {
+    const cell = run.map.nodes[role.node];
+    positionAt(run, b, start + role.tick, onPath);
+    toX = cell[0] - onPath.x;
+    toZ = cell[1] - onPath.z;
+  }
+  const behind = lag * (1 - eased);
+  const t = role ? start - lag + (lag + role.tick) * steady : start + frac * ticks - behind;
+  positionAt(run, b, t, out);
+  out.x += offX + (toX - offX) * eased;
+  out.z += offZ + (toZ - offZ) * eased;
+  return out;
 }

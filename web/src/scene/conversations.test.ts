@@ -4,9 +4,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import type { Emotions, RunEvent, RunLog } from "../generated/types.ts";
-import { CALL_DISTANCE, MEET_FRACTION, stageRun } from "./conversations.ts";
+import {
+  CALL_DISTANCE,
+  CATCH_UP_FRACTION,
+  displayAt,
+  MEET_FRACTION,
+  stageRun,
+} from "./conversations.ts";
 import { SPOT_SPACING } from "./mapLayout.ts";
-import type { ReplayRun } from "./replay.ts";
+import { positionAt, type ReplayRun } from "./replay.ts";
 
 // The golden run (internal/sim/testdata), as the server sends it: 100 blobs walking the city for
 // 50 rounds, with the talks the sim decided each round.
@@ -76,15 +82,18 @@ describe("stageRun", () => {
   test("gives both halves of a pair a role pointing at each other", () => {
     for (const round of staged) {
       for (const { speaker, listener, speakerNode, listenerNode } of round.conversations) {
+        const tick = round.blobs[speaker].role?.tick;
         assert.deepEqual(round.blobs[speaker].role, {
           speaker: true,
           partner: listener,
           node: speakerNode,
+          tick,
         });
         assert.deepEqual(round.blobs[listener].role, {
           speaker: false,
           partner: speaker,
           node: listenerNode,
+          tick,
         });
       }
     }
@@ -120,28 +129,53 @@ describe("stageRun", () => {
     }
   });
 
-  test("never sends a pair across the map: those too far apart talk by phone", () => {
+  test("has a pair meet if the sim has them close as the round starts or ends, else call", () => {
     let calls = 0;
     for (const [r, round] of staged.entries()) {
-      const apart = (a: number, b: number) =>
-        Math.hypot(
-          round.blobs[a].from.x - round.blobs[b].from.x,
-          round.blobs[a].from.z - round.blobs[b].from.z,
-        );
+      const { events, paths } = GOLDEN.rounds[r];
+      const apart = (a: number, b: number, tick: number) => {
+        const [ax, az] = GOLDEN.map.nodes[paths[a][tick]];
+        const [bx, bz] = GOLDEN.map.nodes[paths[b][tick]];
+        return Math.hypot(ax - bx, az - bz);
+      };
+      const nearest = (a: number, b: number) =>
+        Math.min(apart(a, b, 0), apart(a, b, GOLDEN.map.ticksPerRound));
       for (const { speaker, listener } of round.conversations) {
-        assert.ok(apart(speaker, listener) <= CALL_DISTANCE, `round ${r}: ${speaker}, ${listener}`);
+        const gap = nearest(speaker, listener);
+        assert.ok(gap <= CALL_DISTANCE, `round ${r}: ${speaker}, ${listener} meet from ${gap}`);
       }
-      const busy = new Set(GOLDEN.rounds[r].events.filter((e) => e.p || e.s).map((e) => e.f));
+      // A blob is in at most one call a round, but a caller may have had other talks in the sim,
+      // so a call is whichever of its talks is with a blob on the other end of one.
+      const busy = new Set(events.filter((e) => e.p || e.s).map((e) => e.f));
       round.blobs.forEach((blob, b) => {
         if (!blob.call) return;
         calls++;
         assert.equal(blob.role, null, `round ${r}: blob ${b} calls and meets`);
         assert.ok(!busy.has(b), `round ${r}: blob ${b} calls while posting or scrolling`);
+        if (blob.call === "listener") return;
+        const others = events
+          .filter((e) => !e.p && !e.s && e.f === b && round.blobs[e.to[0]].call === "listener")
+          .map((e) => e.to[0]);
+        assert.ok(
+          others.some((other) => nearest(b, other) > CALL_DISTANCE),
+          `round ${r}: blob ${b} phones someone close by`,
+        );
       });
       const side = (call: string) => round.blobs.filter((blob) => blob.call === call).length;
       assert.equal(side("speaker"), side("listener"), `round ${r}`);
     }
     assert.ok(calls > 0, "the golden run has far-off talks");
+  });
+
+  test("never lets talks carry a blob away from its sim path", () => {
+    for (const [r, round] of staged.entries()) {
+      round.blobs.forEach((blob, b) => {
+        if (!blob.role) return;
+        const [x, z] = GOLDEN.map.nodes[GOLDEN.rounds[r].paths[b][blob.role.tick]];
+        const gap = Math.hypot(blob.end.x - x, blob.end.z - z);
+        assert.ok(gap < 2 * CALL_DISTANCE, `round ${r}: blob ${b} ends ${gap} off its path`);
+      });
+    }
   });
 
   test("stands no pair on a cell someone else walks over while they talk", () => {
@@ -256,5 +290,89 @@ describe("stageRun on a row of cells", () => {
       round.conversations.map(({ speakerNode, listenerNode }) => [speakerNode, listenerNode]),
       [[4, 5]],
     );
+  });
+});
+
+// One run of several rounds, from runs of one.
+const inTurn = (...runs: ReplayRun[]): ReplayRun => ({
+  ...runs[0],
+  rounds: runs.flatMap((run) => run.rounds),
+});
+
+describe("a blob that talks round after round", () => {
+  // Blob 0 walks along the row, talking to blob 1 as it leaves and to blob 2 when it gets there.
+  const run = inTurn(
+    row([[0, 1, 2, 3, 4], still(1), still(13)], [[0, 1]]),
+    row([[4, 5, 6, 7, 8], still(1), still(13)], [[0, 1]]),
+    row([[8, 9, 10, 11, 12], still(1), still(13)], [[0, 2]]),
+  );
+  const staged = stageRun(run);
+
+  test("meets whoever the sim has it close to by then, instead of phoning them", () => {
+    assert.deepEqual(
+      staged.map(({ conversations }) => conversations.map((c) => [c.speaker, c.listener])),
+      [[[0, 1]], [[0, 1]], [[0, 2]]],
+    );
+    for (const { blobs } of staged) for (const blob of blobs) assert.equal(blob.call, null);
+  });
+
+  test("turns off its path at the last moment its partner is still close", () => {
+    // 1.8 a cell: by the end of round 1, blobs 0 and 1 are seven cells and 12.6 apart.
+    assert.deepEqual(
+      staged.map(({ blobs }) => blobs[0].role?.tick),
+      [4, 3, 4],
+    );
+    assert.deepEqual(
+      staged.map(({ blobs }) => blobs[0].lag),
+      [0, 0, 1],
+    );
+  });
+});
+
+describe("displayAt", () => {
+  const staged = stageRun(GOLDEN);
+  const ticks = GOLDEN.map.ticksPerRound;
+  const near = (got: { x: number; z: number }, want: { x: number; z: number }, what: string) =>
+    assert.ok(Math.hypot(got.x - want.x, got.z - want.z) < 1e-6, what);
+
+  test("goes from the start of every round's stage to the end of it", () => {
+    for (const [r, { blobs }] of staged.entries()) {
+      blobs.forEach((blob, b) => {
+        for (const [frac, want] of [[0, blob.from] as const, [1, blob.end] as const]) {
+          const got = displayAt(GOLDEN, blob, b, r, frac, { x: 0, z: 0 });
+          near(got, want, `round ${r} blob ${b} at ${frac}`);
+        }
+      });
+    }
+  });
+
+  test("has talkers on their cells, and everyone else on their path, in time", () => {
+    for (const [r, { blobs }] of staged.entries()) {
+      blobs.forEach((blob, b) => {
+        for (const frac of [Math.max(MEET_FRACTION, CATCH_UP_FRACTION), 0.8]) {
+          const path = positionAt(GOLDEN, b, (r + frac) * ticks, { x: 0, z: 0 });
+          const got = displayAt(GOLDEN, blob, b, r, frac, { x: 0, z: 0 });
+          near(got, blob.role ? blob.end : path, `round ${r} blob ${b} at ${frac}`);
+        }
+      });
+    }
+  });
+
+  test("goes to a talk along the path, not straight across", () => {
+    // Blob 0 walks out and back, so a straight line to its cell would not move it at all.
+    const run = row([[6, 7, 8, 7, 6], still(5)], [[0, 1]]);
+    const [{ blobs }] = stageRun(run);
+    assert.deepEqual(blobs[0].end, blobs[0].from);
+    const half = displayAt(run, blobs[0], 0, 0, MEET_FRACTION / 2, { x: 0, z: 0 });
+    near(half, { x: 8 * SPOT_SPACING, z: 0 }, "half way there");
+  });
+
+  test("snaps for reduced motion: to its cell in one step, else from node to node", () => {
+    const run = row([[6, 7, 8, 7, 6], still(5), [12, 13, 14, 15, 16]], [[0, 1]]);
+    const [{ blobs }] = stageRun(run);
+    const x = (b: number, frac: number) =>
+      displayAt(run, blobs[b], b, 0, frac, { x: 0, z: 0 }, true).x / SPOT_SPACING;
+    assert.deepEqual([x(0, 0.5), x(2, 0.3)], [6, 13]);
+    assert.ok(Math.abs(x(1, MEET_FRACTION) - blobs[1].end.x / SPOT_SPACING) < 1e-9);
   });
 });
