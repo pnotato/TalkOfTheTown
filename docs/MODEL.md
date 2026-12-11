@@ -622,7 +622,7 @@ All names are Go constants in `internal/sim`. Values are *(design)* unless a sou
 | `ShipFeelCap` | 0.80 | fraction | most that can move `F` | *(design)* |
 | `AngerHalfGap` | 20 | claim points | effective let-down at which a ship's feeling is half anger | *(design)* |
 | `AngerActBoost` | 0.25 | probability at anger 100 | extra chance to act in a round | *(design)*, [39], [45] |
-| `CalmRate` | 0.08 | per round | fade toward calm, every feeling but anger | *(design)* |
+| `CalmRate` | 0.07 | per round | fade toward calm, every feeling but anger | *(design)*, [46] |
 | `AngerCalmRate` | 0.06 | per round | fade toward calm, anger | *(design)*, [46] |
 
 | Credulity tag | `ire(b)` | Source |
@@ -685,7 +685,7 @@ When a blob learns how the product turned out, by trying it (`w` = 1) or by word
 ```
 if gap >= −15:                                   // the promise was kept
     M    = joy 70, trust 30
-    rate = w × min(ShipFeelCap, ShipFeelRate × got)
+    rate = w × min(ShipFeelCap, ShipFeelRate × got / LossWeight)
 else:
     d    = −gap × ire(b)                         // effective let-down
     M    = anger 100 × d/(d + AngerHalfGap), sadness the rest
@@ -694,6 +694,7 @@ b.F += rate × (M − b.F)
 ```
 
 - A product that does what it said pleases people, more the better it is *(design)*. So honest play has a colour too.
+- A let-down stirs feelings `LossWeight` (2.0) times as much as a kept promise of the same size: losses count 2× gains [31], in feelings as in perception ([#shipping](#shipping)). Until the second calibration pass ([#second-calibration-pass](#second-calibration-pass)) the two were weighed alike, and the joy of a kept promise outlasted the next announcement: honest towns showed more colour just after a story broke than at any other time.
 - Small let-downs disappoint, big ones enrage *(design)*. For an average blob, gap −20 is 50% anger and −45 is 69%.
 - Anger lands unevenly on purpose. Three things set it per blob: the version it heard (`expected`), its credulity (`ire`), and whether it learned how the product turned out at all. Real outrage sits in a minority, not the whole town [13], [41] *(design)*.
 - Anger left over from the last ship is what makes anger build up. Betrayal by someone trusted produces lasting anger [43]; anger that gets an audience is expressed more next time [44].
@@ -726,7 +727,7 @@ for e ≠ calm:  r = AngerCalmRate if e == anger else CalmRate
 F[calm] = 100 − Σ F[e≠calm]
 ```
 
-- Other feelings fade with a half-life of about 8 rounds; anger with about 11 *(design)*.
+- Other feelings fade with a half-life of about 9.5 rounds; anger with about 11 *(design)*. `CalmRate` was 0.08 (half-life 8) until the second calibration pass ([#second-calibration-pass](#second-calibration-pass)): a blob that heard an honest story once showed it for only about 2 rounds, so by the ship the town looked calm about a story it was still talking about (F5 in [#design-goals](#design-goals)).
 - Emotions about events that matter, and that people keep going over, last longest [46]. [46] does not give anger its own rate, so 0.06 is *(design)*. Anger also outlives the rest because an angry blob shuts calmer news out ([#spreading](#spreading)) and its angry neighbours keep it going.
 - The mix always adds up to 100, and with nothing new every feeling decays to calm.
 
@@ -743,7 +744,7 @@ Mean of seeds 1–10, stub brain, measured by `TestBrokenPromisesSpreadRage`, wh
 | Strategy (all 5 stories) | Check | Target | Measured |
 |---|---|---|---|
 | Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 19 |
-| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 34 |
+| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 38 |
 | Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 4.2 |
 | Bold | top blob anger, round 10 | ≥ 50% | 55.6% |
 | Bold | town average anger at round 19 > at round 9 | true (it builds up) | 22 > 17 |
@@ -826,25 +827,26 @@ T1–T6a were measured for this project from Google Trends Canada, on 21 real pr
 | T6a | talk just before the next story, % of the peak, worst story | ≤ 60 | 48 | 59 |
 | T6a | talk in the busiest story over the first, % more | ≤ 25 | 20 | 8 |
 | T7 | bold ÷ honest talk and interest, rounds 0–3 | > 1 | | 1.03 and 1.11 |
-| T7 | bold ÷ honest talk, rounds 6–7 | 0.8–1.2 | | 1.05 |
-| T8 | % of posts by the top 25 blobs | 75–97 | 96 | 94 |
+| T7 | bold ÷ honest talk, rounds 6–7 | 0.8–1.2 | | 1.04 |
+| T8 | % of posts by the top 25 blobs | 75–97 | 96 | 95 |
 | T8 | posts in a run by the median blob | 0–2 | 0 | 0 |
 | T9 | readers of the median post, and of 1 in 20 (both strategies) | 2–4, 20–40 | 2, 23 | 2, 23 |
 | T10 | conversations, % of talk | 70–90 | 87 | 88 |
 | T10 | % of blobs that read a post in a story | 35–65 | 59 | 58 |
 | T11 | mean change to the claim per retelling, points | ±2 | 0.3 | −1.9 |
 | T12 | perception lost to the first broken promise | 5–15 | | 9.8 |
-| T12 | half-life of one broken promise, rounds | 25–40 | | 34 |
+| T12 | half-life of one broken promise, rounds | 25–40 | | 30 |
 | T13 | spread of final perception (standard deviation) | ≥ 10 | 15 | 15 |
 | T14 | change in the listener when the teller is below 40 | < 0 | −3.5 | −3.6 |
 | T14 | % of hearings that lower perception | 20–60 | 42 | 59 |
-| T15 | % showing red: honest in any round, bold over rounds 9–14 | ≤ 5, 15–30 | 1 | 16 |
-| T15 | % showing calm just before the ship | 40–85 | 84 | 82 |
-| T16 | final perception, honest minus bold | ≥ 10 | 29 | |
+| T15 | % showing red: honest in any round, bold over rounds 9–14 | ≤ 5, 15–30 | 1 | 17 |
+| T15 | % showing calm just before the ship | 40–85 | 80 | 78 |
+| T16 | final perception, honest minus bold | ≥ 10 | 30 | |
 | X1 | % of conversations within 10 years of age | 40–60 | 48 | |
 | X2 | % of conversations between housemates | 12–32 | 29 | |
 
-- Measured on seeds 1–100, walking the city. The constants were tuned on these seeds, over about 250 settings, so every line passes here by construction and some only just. See [#held-out-seeds](#held-out-seeds) for seeds they were not tuned on.
+- Measured on seeds 1–100, walking the city. The constants were tuned on these seeds, over about 250 settings, so every line passes here by construction and some only just. See [#held-out-seeds](#held-out-seeds) for seeds they were not tuned on, and [#second-calibration-pass](#second-calibration-pass) for how much each line moves between sets of seeds.
+- `cmd/simlab` checks T7 as ≥ 1.02, a little stricter than the > 1 in the table.
 - T4 leaves the ship out by letting rounds 8–9 carry on fading at the rate of rounds 4–7.
 - T2 and T3 describe talk in the town, not the novelty rule's own numbers: many blobs hear the story late, which stretches the curve.
 - `TestRunsBehaveLikeTowns` guards the shape with wide margins on every `go test`.
@@ -857,21 +859,21 @@ These make a good game. No data sets them: nothing we found measures how high a 
 |---|---|---|---|
 | T6b | interest falls back within a story: extra interest left at its end, % of its peak, worst story | ≤ 85 | 77 honest, 75 bold |
 | T6b | interest never saturates: highest town average | ≤ 75 | 49 honest, 51 bold |
-| T6b | interest builds up: end of the last story minus end of the first | > 0 | 7.8 honest, 0.4 bold |
+| T6b | interest builds up: end of the last story minus end of the first | > 0 | 7.9 honest, 0.5 bold |
 | G1 | honest play builds interest: end minus start | ≥ 10 | 20 |
 | G2 | bold news gets more interest: bold minus honest, over the first two stories and over the run | ≥ 2 | 6.8 and 3.9 |
 | G2 | and the two end close: bold minus honest at the end | ±6 | −2.3 |
 | G3 | honest play earns trust: final perception | 56–65 | 60 |
-| G3 | under-promising earns no less: modest minus honest | ≥ 0 | 2.4 |
-| G3 | hype costs trust: honest minus bold | ≥ 15 | 29 |
-| G3 | mending your ways pays: bold once, or twice, then honest | between bold and honest | 55 and 50 |
-| F1 | gossip matters: the most it changes final perception | ≥ 8 | 8.8 |
+| G3 | under-promising earns no less: modest minus honest | ≥ 0 | 2.5 |
+| G3 | hype costs trust: honest minus bold | ≥ 15 | 30 |
+| G3 | mending your ways pays: bold once, or twice, then honest | between bold and honest | 56 and 50 |
+| F1 | gossip matters: the most it changes final perception | ≥ 8 | 8.9 |
 | F1 | people expect different things: spread (standard deviation) of what blobs heard, just before the ship | ≥ 8 | 11 honest, 8 bold |
-| F2 | crying wolf gets old: the same bold claim five times, talk in the last story, % of the first | ≤ 100 | 99 |
-| F3 | hype still has fans: blobs at 56 or more at the end | ≥ 5 | 5.4 bold |
+| F2 | crying wolf gets old: the same bold claim five times, talk in the last story, % of the first | ≤ 100 | 98 |
+| F3 | hype still has fans: blobs at 56 or more at the end | ≥ 5 | 5.3 bold |
 | F4 | anger outlasts the next announcement: % of red blobs that stop showing red as it breaks, worst story | ≤ 35 | 32 bold |
-| F4 | most % showing red: first ship, later ships | 20–45, ≤ 60 | 26, 35 bold |
-| F5 | honest play has a colour: blobs not calm, story rounds 0–2 and round 7, worst story | 25–60, ≥ 15 | 33–60, 16 honest |
+| F4 | most % showing red: first ship, later ships | 20–45, ≤ 60 | 27, 37 bold |
+| F5 | honest play has a colour: blobs not calm, story rounds 0–2 and round 7, worst story | 25–60, ≥ 15 | 34–56, 19 honest |
 
 ## Sanity check
 
@@ -882,7 +884,7 @@ The Go engine, seeds 1–100, stub brain, walking the city. Town average percept
 | Honest: claims what it ships | 48 / 21 | 49 / 32 | 49 / 32 | 50 / 32 | 60 / 40 |
 | Bold: the biggest claim on offer | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 31 / 38 |
 | Modest: the smallest claim on offer | 48 / 21 | 49 / 32 | 49 / 32 | 50 / 32 | 62 / 40 |
-| Bold once, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 55 / 39 |
+| Bold once, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 56 / 39 |
 | Bold twice, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 50 / 37 |
 
 - Rounds are counted from 1 here, so round 8 is the last before the first ship and round 10 the last before the second story.
@@ -902,6 +904,55 @@ On seeds 1–100, walking the town or the harbour instead, the same F5 line miss
 A few lines sit near their limits on every set of seeds: T7, T11, T14 and F1b–F5. Expect them to flip either way when anything changes.
 
 Drift shrinks bold stories. A bold claim sits near 100, so a gullible teller has little room to blow it up while a skeptic can cut it a lot. So, for now, drift makes hype look a little better than it should: without drift, bold would end near 25 instead of 31, and honest near 64 instead of 60 ([#what-gossip-does](#what-gossip-does)).
+
+### Second calibration pass
+
+The held-out run above used the constants before this pass. After it, the misses were measured on many more seeds before anything was changed: 13 blocks of 100 seeds (1–100, 1001–1100, …, 12001–12100) on each of the 3 maps, 39 blocks in all. Seeds from 13000 up were not run; they are kept for a final held-out check. The tuning set was the 3 maps × seeds 1–100, 7001–7100 and 9001–9100, and the other 30 blocks show whether a change holds up.
+
+**Noise.** Each line is a mean over 100 seeds, so it moves from one block of seeds to the next. "SD" is that spread, the standard deviation between blocks of 100 seeds on one map, pooled over the 3 maps. It is the standard error of a line measured on 100 seeds. "Margin" is how far the mean over all 39 blocks sits inside the band, in SDs, on the worst map. Only lines that missed somewhere, or sit within 2.5 SD of an edge, are listed.
+
+| Line | Band | SD | Before: mean, misses of 39 | After: mean, misses of 39 | Margin after | What it is |
+|---|---|---|---|---|---|---|
+| F5 honest, blobs not calm at story round 7, worst story | ≥ 15 | 0.7 | 14.7, 26 | 18.0, 0 | 4.2 | was a bias, fixed |
+| F5 honest, most blobs not calm in story rounds 0–2 | ≤ 60 | 0.8 | 59.5, 8 | 56.0, 0 | 4.9 | was at the edge, fixed |
+| T11 bold, mean change to the claim per retelling | −2 to 2 | 0.09 | −2.06, 27 | −2.06, 27 | −0.6 | bias, see below |
+| T7 bold ÷ honest acts, rounds 0–3 | ≥ 1.02 | 0.014 | 1.030, 6 | 1.030, 7 | 0.7 | noise at the edge |
+| F1b bold, spread of what blobs heard | ≥ 8 | 0.10 | 8.09, 6 | 8.08, 7 | 0.9 | noise at the edge, tied to T11 |
+| F4 bold, red lost as the next story breaks | ≤ 35 | 1.8 | 33.7, 7 | 33.7, 9 | 0.8 | noise at the edge |
+| T6a bold, talk before the next story, % of peak | ≤ 60 | 1.6 | 58.3, 5 | 58.3, 6 | 1.1 | noise at the edge |
+| F3 bold, fans at the end | ≥ 5 | 0.27 | 5.34, 6 | 5.35, 4 | 1.3 | noise at the edge |
+| T6b bold, interest builds up | > 0 | 0.28 | 0.40, 4 | 0.41, 3 | 1.4 | noise at the edge |
+| T14 bold, % of hearings that lower perception | 20–60 | 0.47 | 59.3, 2 | 59.3, 2 | 1.6 | noise at the edge |
+| F2, the same bold claim five times | ≤ 100 | 1.8 | 97.2, 0 | 97.3, 0 | 1.5 | passes |
+| T15 bold, % red over rounds 9–14 | 15–30 | 0.7 | 16.7, 1 | 17.6, 0 | 3.8 | passes |
+| T12, half-life of one broken promise | 25–40 | 2.7 | 31.6, 0 | 31.3, 1 | 2.2 | passes |
+
+Seeds 1–100 on the city were a lucky block: every line passed there, and on each of the other 38 blocks at least one line missed.
+
+**What changed, and why.** Only F5 was a bias that a reason could fix. Two changes, both to how feelings fade, none to any score:
+
+| | Before | After | Why |
+|---|---|---|---|
+| A kept promise's feeling, `rate` in [#shipping-feelings](#shipping-feelings) | `ShipFeelRate × got` | `ShipFeelRate × got / LossWeight` | Losses count 2× gains [31]. Perception already weighs a let-down `LossWeight` times a gain ([#shipping](#shipping)); feelings did not. Weighed alike, the joy of a kept promise was still on most faces when the next story broke, which pushed F5's rounds 0–2 to its limit. Let-downs, and so anger, are unchanged. |
+| `CalmRate` | 0.08 | 0.07 | Half-life about 8 → 9.5 rounds. A blob that heard an honest story once showed it for only about 2 rounds, because news of a middling claim splits into trust, joy and surprise and no one share beats calm for long ([#what-a-hearing-carries](#what-a-hearing-carries)). Feelings about an event that matters, and that people keep going over, last longer [46]. Anger keeps its own, slower rate. |
+
+Neither change alone works. A slower fade alone pushes rounds 0–2 over 60 (64 at 0.07), and a weaker kept promise alone leaves round 7 under 15 (14.0). Together they put both F5 lines more than 4 SD inside their bands, on every map.
+
+**Final grid.** Lines missed per block, before → after (`*` the tuning blocks):
+
+| Map | 1* | 1001 | 2001 | 3001 | 4001 | 5001 | 6001 | 7001* | 8001 | 9001* | 10001 | 11001 | 12001 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| city | 0 → 0 | 1 → 1 | 4 → 2 | 2 → 2 | 3 → 2 | 3 → 3 | 5 → 3 | 2 → 1 | 3 → 3 | 4 → 4 | 3 → 2 | 3 → 1 | 4 → 1 |
+| town | 1 → 1 | 2 → 1 | 3 → 2 | 3 → 2 | 2 → 1 | 2 → 3 | 2 → 2 | 2 → 0 | 2 → 2 | 3 → 2 | 4 → 3 | 2 → 2 | 5 → 3 |
+| harbour | 2 → 1 | 2 → 1 | 2 → 1 | 2 → 1 | 3 → 1 | 1 → 0 | 2 → 2 | 1 → 0 | 2 → 1 | 2 → 1 | 4 → 3 | 1 → 1 | 4 → 4 |
+
+In all, 98 misses → 66 over the 39 blocks, and 17 → 10 on the tuning set. Every miss left is one of the lines in the noise table marked bias or noise at the edge. The headline end scores, all 39 blocks, perception / interest: honest 60 / 40, bold 30 / 38, modest 62 / 40, random 48 / 40, before and after. Bold still ends worst on perception, and honest ends above bold on every seed. The gossip and drift switches ([#what-gossip-does](#what-gossip-does)) give the same numbers as before, to within 0.1.
+
+**What is left.**
+
+- T11 (bold) is a bias, not noise. It misses on 27 blocks of 39, on every map, by about 0.06. A bold claim sits near 100, so before the ship a gullible teller adds only 8.6 on average, against a skeptic's 17 off. As many gullible blobs retell it as skeptics, and after the ship drift averages 0. This is the ceiling that [#drift](#drift) describes. `DriftLean` cannot fix it: one point less moves T11 2 SD the right way and F1b (bold) 4.4 SD the wrong way, and F1b is already at its edge for the same reason. Fixing it means changing the drift rule, the bold content, or T11's band for bold. That is for the owners to decide; nothing was changed here.
+- The other bold lines (T7, T6a, T6b, F1b, F3, F4, T14) sit 0.7–1.6 SD inside their bands and miss on some blocks by chance. They pull against each other. A sweep of 16 constants, one at a time and in combinations of up to 3, found no setting that put all of them 1 SD inside their bands: each gain on one cost another. The best such settings would also have changed constants for no reason but the numbers, so none was taken.
+- On new seeds, expect each of these lines to miss on about 1 block of 100 seeds in 4 (T7, F4, F1b) to 1 in 20 (T14), and T11 (bold) on most.
 
 ### What gossip does
 
