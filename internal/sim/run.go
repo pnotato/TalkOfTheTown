@@ -63,6 +63,7 @@ type MomentLog struct {
 	Round        int     `json:"round"`
 	OptionID     string  `json:"optionId"`
 	Headline     string  `json:"headline"`
+	Text         string  `json:"text" ts:"optional"` // the announcement's body; missing from older logs
 	Claimed      int     `json:"claimed"`
 	Delivered    int     `json:"delivered"`
 	Shipped      bool    `json:"shipped"`
@@ -174,7 +175,7 @@ rounds:
 			o := opts[k]
 			reached = st.announce(float64(o.Claimed), rng)
 			log.Moments = append(log.Moments, MomentLog{ID: a.Moments[k].ID, Round: r, OptionID: o.ID,
-				Headline: o.Headline, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility})
+				Headline: o.Headline, Text: o.Text, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility})
 		case ShipAfter:
 			o, before := opts[k], st.Broken
 			st.ship(float64(o.Claimed), float64(o.Delivered))

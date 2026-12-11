@@ -7,6 +7,7 @@ import {
   type Source,
   sourceMix,
 } from "../analytics/demographics.ts";
+import { topKeywords } from "../analytics/keywords.ts";
 import { hasThoughtData } from "../analytics/thoughtLog.ts";
 import type { RunLog } from "../generated/types.ts";
 import { EMOTION_MOOD, MOOD_COLOR } from "../scene/blobMood.ts";
@@ -22,8 +23,8 @@ const MOODS: readonly MixPart<Mood>[] = [
 ];
 
 const SOURCES: readonly MixPart<Source>[] = [
-  { id: "mouth", label: "Word of mouth", color: "var(--series-3)", ink: DARK },
-  { id: "social", label: "Social media", color: "var(--series-2)", ink: DARK },
+  { id: "mouth", label: "In person", color: "var(--series-3)", ink: DARK },
+  { id: "social", label: "Social", color: "var(--series-2)", ink: DARK },
   { id: "company", label: "Company", color: "var(--fill-strong)", ink: "var(--ink)" },
 ];
 
@@ -43,7 +44,29 @@ function Key({ title, parts }: { title: string; parts: readonly MixPart<string>[
   );
 }
 
-/** The town and each of its groups: perception so far, mood now, and where they first heard news. */
+/** A group's top words, the ones the company never said marked. */
+function Words({ keywords }: { keywords: ReturnType<typeof topKeywords> }) {
+  if (!keywords?.length) return <span className="mix-empty">–</span>;
+  return (
+    <span className="words">
+      {keywords.map((k) => (
+        <span
+          key={k.word}
+          className={k.invented ? "word word-invented" : "word"}
+          title={`In ${Math.round(k.share)}% of messages${k.invented ? ", never announced" : ""}`}
+        >
+          {k.word}
+          <span className="visually-hidden">
+            , {Math.round(k.share)}%{k.invented ? ", never announced" : ""}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The town and each of its groups: perception so far, mood now, where they first heard news, and
+ * the words they are seeing most. */
 export default function Demographics({
   run,
   split,
@@ -73,6 +96,15 @@ export default function Demographics({
           <th scope="col">Perception</th>
           <Key title="Mood" parts={MOODS} />
           {sources && <Key title="First heard from" parts={SOURCES} />}
+          <th scope="col">
+            Top words
+            <span className="demo-key" aria-hidden>
+              <span>
+                <span className="word word-invented">abc</span>
+                Never announced
+              </span>
+            </span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -95,6 +127,9 @@ export default function Demographics({
                 <MixBar parts={SOURCES} mix={sourceMix(heard, g.members)} />
               </td>
             )}
+            <td>
+              <Words keywords={topKeywords(run, g.members, done)} />
+            </td>
           </tr>
         ))}
       </tbody>

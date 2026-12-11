@@ -88,6 +88,7 @@ export interface MomentLog {
   round: number;
   optionId: string;
   headline: string;
+  text?: string;
   claimed: number;
   delivered: number;
   shipped: boolean;
