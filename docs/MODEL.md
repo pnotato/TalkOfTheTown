@@ -954,6 +954,20 @@ In all, 98 misses → 66 over the 39 blocks, and 17 → 10 on the tuning set. Ev
 - The other bold lines (T7, T6a, T6b, F1b, F3, F4, T14) sit 0.7–1.6 SD inside their bands and miss on some blocks by chance. They pull against each other. A sweep of 16 constants, one at a time and in combinations of up to 3, found no setting that put all of them 1 SD inside their bands: each gain on one cost another. The best such settings would also have changed constants for no reason but the numbers, so none was taken.
 - On new seeds, expect each of these lines to miss on about 1 block of 100 seeds in 4 (T7, F4, F1b) to 1 in 20 (T14), and T11 (bold) on most.
 
+**Held-out check.** After commit 032a064, seeds 13001–13100 were run once on each map. Nothing was changed afterwards. Each map has 98 lines, and the misses were city 4, town 2 and harbour 4. The tuning blocks averaged 1.7 misses each, so this block is worse than average and close to 12001 (1, 3, 4). Every miss is a line the noise table puts at an edge:
+
+| Line | city | town | harbour | Band |
+|---|---|---|---|---|
+| F5 honest, round 7 / rounds 0–2 | pass | pass | pass | ≥ 15 / ≤ 60 |
+| T11 bold | −2.14 | pass | −2.11 | −2 to 2 |
+| T6a bold | 60.5 | 60.2 | pass | ≤ 60 |
+| F2, the same bold claim five times | 102.1 | 100.1 | 100.0 | ≤ 100 |
+| T7 | 1.02 (at the edge) | pass | pass | ≥ 1.02 |
+| F1b bold | pass | pass | 7.98 | ≥ 8 |
+| F4 bold | pass | pass | 35.3 | ≤ 35 |
+
+F2 never missed on the 39 tuning blocks, but here it misses on all three maps. That is one miss, not three: `NewTown` deals the town from the seed alone, so the three maps share the same blobs and differ only in where they walk. 102.1 is 2.6 SD above F2's mean. The F5 fix holds on new seeds. The rest behaves as the noise table predicts. To remove what is left, the model needs a rule change (T11) or wider bands, not other constants.
+
 ### What gossip does
 
 The same runs with one part switched off (`MuteGossip` and a brain that never bends the story, in `cmd/simlab`):
