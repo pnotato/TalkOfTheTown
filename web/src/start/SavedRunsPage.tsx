@@ -38,7 +38,7 @@ export default function SavedRunsPage() {
         {state === null && <p>Loading…</p>}
         {state && "error" in state && <p role="alert">{state.error}</p>}
         {state && "runs" in state && state.runs.length === 0 && (
-          <p>No saved runs yet. Play one to the end and it lands here.</p>
+          <p>No saved runs yet. Play one with AI-generated lines to the end and it lands here.</p>
         )}
         {state && "runs" in state && state.runs.length > 0 && (
           <ul className="saved-runs-list">

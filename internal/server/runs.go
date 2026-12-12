@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,11 +10,7 @@ import (
 	"time"
 
 	"talkofthetown/internal/sim"
-	"talkofthetown/internal/sim/content"
 )
-
-// SampleSeed is the seed of the run cmd/server writes at startup.
-const SampleSeed = 1
 
 // WriteRun writes body, the encoded l, to dir and returns the file's path. mapName is the map l
 // walked ("" or "city" for the city), tone the preset that picked its announcements ("" if none
@@ -95,7 +90,8 @@ type SavedRun struct {
 }
 
 // ListRuns lists the run logs in dir, newest first. A missing dir has none.
-// Files whose names runFileName could not have written are skipped.
+// Files whose names runFileName could not have written are skipped, and so are
+// precomputed runs: only runs a model wrote are kept.
 func ListRuns(dir string) ([]SavedRun, error) {
 	es, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -111,7 +107,7 @@ func ListRuns(dir string) ([]SavedRun, error) {
 	var found []entry
 	for _, e := range es {
 		r, ok := parseRunFileName(e.Name())
-		if !ok || !e.Type().IsRegular() {
+		if !ok || !r.AI || !e.Type().IsRegular() {
 			continue
 		}
 		info, err := e.Info()
@@ -171,34 +167,4 @@ func validRunName(name string) bool {
 		}
 	}
 	return true
-}
-
-// WriteSampleRun plays SampleSeed with the first option of every moment, narrates
-// it with the stub voice, and writes it to dir with WriteRun, so a dev server always
-// has a log to open. The bytes are what POST /api/run returns for the same request
-// with the stub voice.
-func WriteSampleRun(dir string, brain sim.Brain) (string, error) {
-	a, err := content.LoadAnnouncements()
-	if err != nil {
-		return "", err
-	}
-	choices := make([]string, len(a.Moments))
-	for k, m := range a.Moments {
-		if len(m.Options) == 0 {
-			return "", fmt.Errorf("moment %s has no options", m.ID)
-		}
-		choices[k] = m.Options[0].ID
-	}
-	l, err := sim.Run(SampleSeed, choices, brain)
-	if err != nil {
-		return "", err
-	}
-	if err := sim.Narrate(context.Background(), &l, sim.StubVoice{}); err != nil {
-		return "", err
-	}
-	body, err := encodeJSON(l)
-	if err != nil {
-		return "", err
-	}
-	return WriteRun(dir, l, sim.MapCity, "", false, body)
 }

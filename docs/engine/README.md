@@ -53,7 +53,7 @@ sim.Run / sim.RunMap      town, map, start, and per round: paths, talk
      |                    events, scores, averages; moments
      |  internal/server encodes it once
      +---------------->  POST /api/run response  ->  the web client replays it
-     +---------------->  runs/scratch/seed-<seed>_<options>.json  (finished runs)
+     +---------------->  runs/scratch/seed-<seed>_<options>_ai.json  (finished AI runs)
 ```
 
 ## Same seed, same run
@@ -78,13 +78,10 @@ make dev                # Go server on :8080, Vite on :5173
 ```
 
 With `make dev` (or `make server`), the server writes JSON run logs to
-`runs/scratch/` (git-ignored):
-
-- On start, before it listens, it plays seed 1 with the first option of every
-  moment and writes
-  `runs/scratch/seed-1_m0-honest_m1-modest_m2-honest_m3-modest_m4-honest.json`.
-- Every finished run the client asks for (all 5 choices made) is written too,
-  as the exact bytes the client received. Partial runs are not written.
+`runs/scratch/` (git-ignored). Only finished runs whose lines a model wrote
+(all 5 choices made, AI-generated voice) are written, as the exact bytes the
+client received. Precomputed runs and partial runs are not written: a
+precomputed run replays the same from its seed and choices, for free.
 
 The folder comes from `RUNS_DIR`. The Makefile sets it to `runs/scratch`
 unless `.env` or your shell sets it; set it to empty to write nothing. A bare
@@ -121,8 +118,8 @@ curl -s localhost:8080/api/run \
 | `internal/sim/citymap/` | `city.json` and `Graph()`, which builds the city's walk graph once |
 | `internal/sim/nav/` | `Build` (map to graph), `Graph`, `Planner` (PIBT) |
 | `internal/server/server.go` | `POST /api/run`: parse, check caps, `sim.Run`, encode once, respond |
-| `internal/server/runs.go` | `WriteRun` (temp file and rename), `WriteSampleRun` (the startup run) |
-| `cmd/server/main.go` | reads the config, writes the startup run if `RUNS_DIR` is set, serves |
+| `internal/server/runs.go` | `WriteRun` (temp file and rename), `ListRuns` and the file names |
+| `cmd/server/main.go` | reads the config and serves |
 | `cmd/gentypes/` | writes `web/src/generated/types.ts` from the Go structs (`make types`) |
 
 ## How it is checked
@@ -142,7 +139,7 @@ curl -s localhost:8080/api/run \
   of [MODEL.md#each-tick](../MODEL.md#each-tick).
 - `internal/server/runs_test.go`: file equals response, partial and unset
   `RUNS_DIR` write nothing, an unwritable folder still answers 200, names are
-  sanitised, and the startup run is written.
+  sanitised, only runs a model wrote are kept, and the preset is in the name.
 - `BenchmarkRun`: a full run takes about 16 ms on an Apple M1, 12.8 ms of it
   movement. The city graph is built once beforehand.
 
