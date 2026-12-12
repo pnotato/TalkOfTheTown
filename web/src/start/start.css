@@ -737,28 +737,47 @@
   }
 }
 
-/* The saved runs menu: one link per run, scrolling if there are many. */
-.saved-runs-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 50vh;
-  overflow-y: auto;
-  display: grid;
-  gap: 0.5rem;
+/* Under the voices, while Precomputed is picked: saved runs to replay, each with its claims. */
+.desk-saved summary {
+  cursor: pointer;
+  font-size: clamp(16px, 2.2vh, 22px);
 }
 
-.saved-runs-list a {
+.saved-runs-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 32vh;
+  overflow-y: auto;
   display: grid;
-  gap: 0.15rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
+  gap: 8px;
+}
+
+.saved-runs-list > li > a {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
   color: inherit;
   text-decoration: none;
 }
 
-.saved-runs-list a:hover,
-.saved-runs-list a:focus-visible {
-  background: color-mix(in srgb, currentColor 8%, transparent);
+.saved-runs-list > li > a:hover,
+.saved-runs-list > li > a:focus-visible {
+  outline: 2px solid currentColor;
+}
+
+.saved-run-claims {
+  margin: 4px 0 0;
+  padding-left: 1.4em;
+  font-size: 14px;
+}
+
+.saved-run-tone {
+  font-weight: 700;
+}
+
+.saved-run-claims [data-tone="bold"] .saved-run-tone {
+  color: var(--bad);
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,6 +87,42 @@ type SavedRun struct {
 	Map     string   `json:"map"`     // "city", "town" or "harbour"
 	AI      bool     `json:"ai"`      // a model wrote the lines
 	Saved   string   `json:"saved"`   // file modification time, RFC 3339
+	Claims  []Claim  `json:"claims"`  // what the company announced, in order, as the log recorded it
+}
+
+// Claim is one announcement in a saved run: what the company said, how much it promised, and how
+// much the feature delivered (docs/MODEL.md#claim-scale).
+type Claim struct {
+	OptionID  string `json:"optionId"`
+	Tone      string `json:"tone"` // the option id's last part: modest, honest, upbeat or bold
+	Headline  string `json:"headline"`
+	Claimed   int    `json:"claimed"`
+	Delivered int    `json:"delivered"`
+}
+
+// readClaims reads the announcements from the run log at path. The log is the record, so a run
+// keeps the headlines it was played with even after the content changes.
+func readClaims(path string) ([]Claim, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var l struct {
+		Moments []sim.MomentLog `json:"moments"`
+	}
+	if err := json.NewDecoder(f).Decode(&l); err != nil {
+		return nil, err
+	}
+	claims := make([]Claim, len(l.Moments))
+	for k, m := range l.Moments {
+		tone := m.OptionID
+		if i := strings.LastIndexByte(tone, '-'); i >= 0 {
+			tone = tone[i+1:]
+		}
+		claims[k] = Claim{OptionID: m.OptionID, Tone: tone, Headline: m.Headline, Claimed: m.Claimed, Delivered: m.Delivered}
+	}
+	return claims, nil
 }
 
 // ListRuns lists the run logs in dir, newest first. A missing dir has none.
@@ -111,6 +148,9 @@ func ListRuns(dir string) ([]SavedRun, error) {
 		info, err := e.Info()
 		if err != nil {
 			continue
+		}
+		if r.Claims, err = readClaims(filepath.Join(dir, e.Name())); err != nil {
+			continue // not a run log after all
 		}
 		r.Saved = info.ModTime().UTC().Format(time.RFC3339)
 		found = append(found, entry{r, info.ModTime()})

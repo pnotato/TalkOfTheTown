@@ -264,12 +264,16 @@ func TestSavedRunsRoundTrip(t *testing.T) {
 		t.Fatalf("run: %d %s", rec.Code, rec.Body)
 	}
 	os.WriteFile(filepath.Join(dir, "README.txt"), []byte("hi"), 0o644)
+	os.WriteFile(filepath.Join(dir, "seed-9_broken.json"), []byte("{not json"), 0o644)
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs", nil))
 	var list []SavedRun
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list) != 1 || list[0].Name != fullRunFile || list[0].Seed != 7 {
 		t.Fatalf("list = %s (%v)", rec.Body, err)
+	}
+	if c := list[0].Claims; len(c) != 5 || c[1].OptionID != "m1-bold" || c[1].Tone != "bold" || c[1].Headline == "" || c[1].Claimed <= c[1].Delivered {
+		t.Fatalf("claims = %+v", c)
 	}
 
 	rec = httptest.NewRecorder()

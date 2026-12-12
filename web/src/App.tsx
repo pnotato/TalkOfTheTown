@@ -5,7 +5,6 @@ import ShapesPage from "./pages/ShapesPage.tsx";
 import TownPage from "./pages/TownPage.tsx";
 import { DEFAULT_SETUP, type Setup, type Voice } from "./start/setup.ts";
 import { replayName } from "./start/savedRuns.ts";
-import SavedRunsPage from "./start/SavedRunsPage.tsx";
 import StartPage from "./start/StartPage.tsx";
 
 // Pages are switched on location.hash; no router dependency. The game is #/play; the cover (#/) is
@@ -63,8 +62,6 @@ export default function App() {
           <sandbox.Page />
           <SandboxBar label={sandbox.label} />
         </>
-      ) : hash === "#/runs" ? (
-        <SavedRunsPage />
       ) : replay !== null ? (
         <CityPage key={replay} setup={setup} onVoice={chooseVoice} savedRun={replay} />
       ) : hash === "#/play" ? (

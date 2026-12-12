@@ -5,6 +5,7 @@ import { MAPS } from "../hud/settings.ts";
 import type { Mood } from "../scene/blobMood.ts";
 import GossipStage from "../scene/GossipStage.tsx";
 import FrontPage from "./FrontPage.tsx";
+import SavedRuns from "./SavedRuns.tsx";
 import { type Setup, TONES, type Voice } from "./setup.ts";
 
 const STEPS = [
@@ -99,9 +100,6 @@ export default function StartPage({
             <a className="front-go" href="#/setup" onClick={openFrom}>
               Read all about it
             </a>
-            <a className="front-back" href="#/runs">
-              Saved runs
-            </a>
           </>
         ) : (
           <>
@@ -186,6 +184,7 @@ export default function StartPage({
               );
             })}
           </fieldset>
+          {voice === "precomputed" && <SavedRuns />}
 
           <fieldset className="desk-tones">
             <legend className="display">How loud is the news?</legend>
