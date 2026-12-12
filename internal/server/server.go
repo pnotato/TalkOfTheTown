@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"talkofthetown/internal/sim"
@@ -67,6 +68,8 @@ func New(cfg Config, brain sim.Brain, newVoice func() sim.Voice, static http.Han
 		writeJSON(w, http.StatusOK, map[string]bool{"ai": newVoice != nil})
 	})
 	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) { handleRun(w, r, cfg, brain, newVoice) })
+	mux.HandleFunc("GET /api/runs", func(w http.ResponseWriter, r *http.Request) { handleListRuns(w, cfg) })
+	mux.HandleFunc("GET /api/runs/{name}", func(w http.ResponseWriter, r *http.Request) { handleSavedRun(w, r, cfg) })
 	if static != nil {
 		mux.Handle("/", static)
 	}
@@ -81,6 +84,37 @@ func handleTown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sim.NewTown(sim.NewRNG(seed)))
+}
+
+// handleListRuns serves GET /api/runs: the saved runs in cfg.RunsDir, newest first. A server
+// that saves nothing lists nothing.
+func handleListRuns(w http.ResponseWriter, cfg Config) {
+	if cfg.RunsDir == "" {
+		writeJSON(w, http.StatusOK, []SavedRun{})
+		return
+	}
+	runs, err := ListRuns(cfg.RunsDir)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list saved runs")
+		return
+	}
+	writeJSON(w, http.StatusOK, runs)
+}
+
+// handleSavedRun serves GET /api/runs/{name}: one saved run log, as it was written. Replaying it
+// simulates nothing and calls no model.
+func handleSavedRun(w http.ResponseWriter, r *http.Request, cfg Config) {
+	name := r.PathValue("name")
+	if cfg.RunsDir == "" || !validRunName(name) {
+		writeError(w, http.StatusNotFound, "no such saved run")
+		return
+	}
+	body, err := os.ReadFile(filepath.Join(cfg.RunsDir, name))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "no such saved run")
+		return
+	}
+	writeBody(w, http.StatusOK, body)
 }
 
 type runRequest struct {
@@ -148,7 +182,7 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 		ai = false // every line fell back to the stub's, so it's a precomputed run after all
 	}
 	// The client already has its answer; a failed write only costs the file.
-	if path, err := WriteRun(cfg.RunsDir, run, ai, body); err != nil {
+	if path, err := WriteRun(cfg.RunsDir, run, req.Map, ai, body); err != nil {
 		log.Printf("run log not written: %v", err)
 	} else {
 		log.Printf("wrote run log %s", path)
