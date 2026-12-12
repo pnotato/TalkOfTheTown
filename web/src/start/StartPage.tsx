@@ -95,12 +95,14 @@ export default function StartPage({
       band={
         cover ? (
           <>
-            <p className="front-deck">You make the announcement. 100 blobs do the rest.</p>
+            <p className="front-deck">
+              You make the announcement. <strong>100 blobs do the rest.</strong>
+            </p>
             <a className="front-go" href="#/setup" onClick={openFrom}>
               Read all about it
-            </a>
-            <a className="front-back" href="#/runs">
-              Saved runs
+              <span className="front-go-arrow" aria-hidden>
+                <ArrowIcon direction="forward" />
+              </span>
             </a>
           </>
         ) : (
@@ -111,6 +113,9 @@ export default function StartPage({
             </a>
             <button type="submit" form={FORM_ID} className="front-go">
               Start the rumour
+              <span className="front-go-arrow" aria-hidden>
+                <ArrowIcon direction="forward" />
+              </span>
             </button>
           </>
         )
@@ -180,6 +185,12 @@ export default function StartPage({
                   />
                   <span className="pick-title display">{label}</span>
                   <span className="pick-note">{why}</span>
+                  {id === "precomputed" && (
+                    <a className="pick-link" href="#/runs">
+                      <span className="pick-link-label">Saved runs</span>
+                      <ArrowIcon direction="forward" />
+                    </a>
+                  )}
                   <Stamp />
                 </label>
               );

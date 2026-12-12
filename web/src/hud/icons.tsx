@@ -139,14 +139,16 @@ export function ShuffleIcon() {
   );
 }
 
-export function ArrowIcon({ direction }: { direction: "back" | "out" }) {
+export function ArrowIcon({ direction }: { direction: "back" | "forward" | "out" }) {
   return (
     <Icon>
       <path
         d={
           direction === "back"
             ? "M15.6 10H4.6M9 5.4 4.4 10 9 14.6"
-            : "m6.6 13.4 6.8-6.8M7.8 6.6h5.6v5.6"
+            : direction === "forward"
+              ? "M4.4 10h11M11 5.4 15.6 10 11 14.6"
+              : "m6.6 13.4 6.8-6.8M7.8 6.6h5.6v5.6"
         }
       />
     </Icon>
