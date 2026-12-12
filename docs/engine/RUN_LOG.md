@@ -212,7 +212,7 @@ no comments):
     ... ],
   "moments": [
     { "id": "m0-assistant", "round": 0, "optionId": "m0-honest",
-      "headline": "Outrage AI Company launches Wick, a chat assistant in beta",
+      "headline": "Outrage AI Company launches TalkBot, a chat assistant in beta",
       "claimed": 40, "delivered": 40, "shipped": true, "shippedRound": 8,
       "broken": false, "credibility": 1 }, ... ],
   "next": null

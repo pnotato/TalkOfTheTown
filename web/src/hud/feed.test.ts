@@ -8,7 +8,7 @@ function moment(overrides: Partial<FeedMoment>): FeedMoment {
   return {
     id: "m0",
     round: 0,
-    headline: "Wick launches",
+    headline: "TalkBot launches",
     claimed: 40,
     delivered: 40,
     shipped: true,

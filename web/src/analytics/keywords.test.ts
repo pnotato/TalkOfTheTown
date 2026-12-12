@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { type KeywordRun, topKeywords, words } from "./keywords.ts";
 
 test("words drops short words, stop words, contractions and possessives", () => {
-  assert.deepEqual(words("Did you hear? Wick's a TOTAL game-changer, it'll never fail!"), [
-    "wick",
+  assert.deepEqual(words("Did you hear? TalkBot's a TOTAL game-changer, it'll never fail!"), [
+    "talkbot",
     "total",
     "game-changer",
     "never",
@@ -16,18 +16,18 @@ const say = (f: number, to: number[], w: string) => ({ f, to, w });
 const RUN: KeywordRun = {
   company: "Outrage AI Company",
   moments: [
-    { round: 0, headline: "Wick helps with homework", text: "It explains maths step by step." },
-    { round: 2, headline: "Wick books appointments", text: "It fills in forms." },
+    { round: 0, headline: "TalkBot helps with homework", text: "It explains maths step by step." },
+    { round: 2, headline: "TalkBot books appointments", text: "It fills in forms." },
   ],
   rounds: [
-    { events: [say(0, [1, 2], "Wick helps with homework, it explains maths. A genius!")] },
+    { events: [say(0, [1, 2], "TalkBot helps with homework, it explains maths. A genius!")] },
     {
       events: [
         say(1, [3], "Outrage says homework is solved. Teachers are obsolete, genius stuff."),
         { f: 2, to: [0], s: true, w: "Teachers obsolete! Maths solved." },
       ],
     },
-    { events: [say(3, [0], "Wick books appointments and fills forms.")] },
+    { events: [say(3, [0], "TalkBot books appointments and fills forms.")] },
   ],
 };
 
