@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"talkofthetown/internal/sim/citymap"
@@ -340,7 +341,13 @@ func checkRunLog(t *testing.T, l RunLog, choices []string) {
 		if m.Broken != (m.Claimed-m.Delivered > BrokenThreshold) {
 			t.Errorf("moment %d: broken=%v for claimed %d delivered %d", k, m.Broken, m.Claimed, m.Delivered)
 		}
-		if !(m.Credibility >= CredFloor && m.Credibility <= 1) {
+		if len(m.Reached) == 0 || !slices.IsSorted(m.Reached) || slices.Max(m.Reached) >= 100 {
+			t.Errorf("moment %d: the company reached %v", k, m.Reached)
+		}
+		if !slices.IsSorted(m.Tried) || len(m.Tried) == 0 || len(m.Tried) == 100 {
+			t.Errorf("moment %d: tried by %v", k, m.Tried)
+		}
+		if !(m.Credibility > 0 && m.Credibility <= 1) {
 			t.Errorf("moment %d: credibility %v", k, m.Credibility)
 		}
 	}
@@ -423,12 +430,11 @@ func checkTown(t *testing.T, town Town) {
 		shapes[s] = true
 	}
 	for i, b := range town.Blobs {
-		if b.ID != i || b.Name == "" || !shapes[b.Shape] || b.Age < 0 || b.Age > ElderMaxAge {
+		if b.ID != i || b.Name == "" || !shapes[b.Shape] || b.Age < ChildMinAge || b.Age > ElderMaxAge {
 			t.Errorf("blob %d invalid: %+v", i, b)
 		}
-		if b.Perception != StartPerception || b.Interest != StartInterest {
-			t.Errorf("blob %d starts at P=%d I=%d", i, b.Perception, b.Interest)
-		}
+		score(t, fmt.Sprintf("blob %d starting perception", i), float64(b.Perception))
+		score(t, fmt.Sprintf("blob %d starting interest", i), float64(b.Interest))
 		seen, cats := map[Trait]bool{}, map[int]bool{}
 		for _, tr := range b.Traits {
 			c, ok := low[tr]

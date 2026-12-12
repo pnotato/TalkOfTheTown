@@ -3,6 +3,7 @@ package sim
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"math/rand/v2"
 	"testing"
 )
@@ -111,7 +112,7 @@ func TestNewTownInvariants(t *testing.T) {
 		{"age counts", func(t *testing.T, town Town) {
 			got := map[string]int{}
 			for _, b := range town.Blobs {
-				if b.Age < 0 || b.Age > ElderMaxAge {
+				if b.Age < ChildMinAge || b.Age > ElderMaxAge {
 					t.Errorf("blob %d age %d out of range", b.ID, b.Age)
 				}
 				got[ageGroup(b.Age)]++
@@ -145,7 +146,7 @@ func TestNewTownInvariants(t *testing.T) {
 					t.Errorf("family %d sizes %d/%d", f.ID, len(f.Parents), len(f.Children))
 				}
 				for _, p := range f.Parents {
-					pb := town.Blobs[p]
+					pb, youngest := town.Blobs[p], AdultMinAge
 					if ageGroup(pb.Age) != "adult" {
 						t.Errorf("family %d parent %d age %d", f.ID, p, pb.Age)
 					}
@@ -153,6 +154,10 @@ func TestNewTownInvariants(t *testing.T) {
 						if pb.Age-town.Blobs[c].Age < ParentMinAgeGap {
 							t.Errorf("family %d parent %d too young for child %d", f.ID, p, c)
 						}
+						youngest = min(youngest, town.Blobs[c].Age)
+					}
+					if pb.Age-youngest > ParentMaxAgeGap {
+						t.Errorf("family %d parent %d is %d, youngest child %d", f.ID, p, pb.Age, youngest)
 					}
 				}
 				for _, c := range f.Children {
@@ -252,10 +257,35 @@ func TestNewTownInvariants(t *testing.T) {
 			}
 		}},
 		{"starting scores", func(t *testing.T, town Town) {
+			// MODEL.md#starting-scores: mean perception about 48 and interest about 21, well spread.
+			var p, i []float64
 			for _, b := range town.Blobs {
-				if b.Perception != StartPerception || b.Interest != StartInterest {
+				p, i = append(p, float64(b.Perception)), append(i, float64(b.Interest))
+				if b.Perception < 20-startPerceptionJitter || b.Perception > 80+startPerceptionJitter ||
+					b.Interest < 0 || b.Interest > 45+startInterestJitter {
 					t.Errorf("blob %d starts %d/%d", b.ID, b.Perception, b.Interest)
 				}
+			}
+			if m := avg(p); m < 45 || m > 51 {
+				t.Errorf("mean starting perception %.1f", m)
+			}
+			if s := stdDev(p); s < 16 || s > 22 {
+				t.Errorf("spread of starting perception %.1f", s)
+			}
+			if m := avg(i); m < 18 || m > 23 {
+				t.Errorf("mean starting interest %.1f", m)
+			}
+		}},
+		{"couples are near in age", func(t *testing.T, town Town) {
+			gap := 0
+			for _, h := range town.Homes {
+				if h.FamilyID == NoFamily && len(h.Residents) == 2 {
+					d := town.Blobs[h.Residents[0]].Age - town.Blobs[h.Residents[1]].Age
+					gap += max(d, -d)
+				}
+			}
+			if float64(gap)/TwoPersonHomes > 5 {
+				t.Errorf("two-person homes are %d years apart in all", gap)
 			}
 		}},
 	}
@@ -269,6 +299,90 @@ func TestNewTownInvariants(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAgeBandsAddUp(t *testing.T) {
+	got, next := map[string]int{}, ChildMinAge
+	for _, b := range ageBands {
+		if b.lo != next || b.hi < b.lo || ageGroup(b.lo) != ageGroup(b.hi) {
+			t.Errorf("band %+v should start at %d and stay in one age group", b, next)
+		}
+		next = b.hi + 1
+		got[ageGroup(b.lo)] += b.count
+	}
+	if next != ElderMaxAge+1 || got["child"] != ChildCount || got["adult"] != AdultCount || got["elder"] != ElderCount {
+		t.Errorf("bands end at %d with %v", next-1, got)
+	}
+}
+
+// Nearly every town holds exactly the surveyed ages; a parent's age is redrawn only as a last resort.
+func TestAgesAreDealtFromBands(t *testing.T) {
+	off := 0
+	for seed := uint64(0); seed < testSeeds; seed++ {
+		got := make([]int, len(ageBands))
+		for _, b := range townFor(seed).Blobs {
+			for k, band := range ageBands {
+				if b.Age >= band.lo && b.Age <= band.hi {
+					got[k]++
+				}
+			}
+		}
+		for k, band := range ageBands {
+			if got[k] != band.count {
+				off++
+				break
+			}
+		}
+	}
+	if off > testSeeds/20 {
+		t.Errorf("%d of %d towns needed a parent's age redrawn", off, testSeeds)
+	}
+}
+
+// dealScores gives each age band exactly its share of each answer.
+func TestDealScores(t *testing.T) {
+	for k, pct := range startPerceptionPct {
+		sum := 0
+		for _, p := range pct {
+			sum += p
+		}
+		if sum != 100 {
+			t.Errorf("perception band %d adds up to %d%%", k, sum)
+		}
+	}
+	for k, pct := range startInterestPct {
+		sum := 0
+		for _, p := range pct {
+			sum += p
+		}
+		if sum != 100 {
+			t.Errorf("interest band %d adds up to %d%%", k, sum)
+		}
+	}
+	// 100 blobs in one band, no jitter: counts are the percentages.
+	for k, age := range []int{20, 40, 70} {
+		blobs := make([]Blob, 100)
+		for i := range blobs {
+			blobs[i].Age = age
+		}
+		got := map[int]int{}
+		for _, s := range dealScores(NewRNG(1), blobs, startPerceptionCentre, startPerceptionPct, 0) {
+			got[s]++
+		}
+		for a, c := range startPerceptionCentre {
+			if got[c] != startPerceptionPct[k][a] {
+				t.Errorf("age %d: %d blobs at %d, want %d", age, got[c], c, startPerceptionPct[k][a])
+			}
+		}
+	}
+}
+
+func stdDev(xs []float64) float64 {
+	m, t := avg(xs), 0.0
+	for _, x := range xs {
+		t += (x - m) * (x - m)
+	}
+	return math.Sqrt(t / float64(len(xs)))
 }
 
 func TestNamesList(t *testing.T) {
