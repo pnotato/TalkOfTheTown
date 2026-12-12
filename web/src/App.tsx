@@ -33,14 +33,13 @@ function SandboxBar({ label }: { label: string }) {
         <BrandMark />
         {label}
       </span>
-      <span className="sandbox-tag">Simulated</span>
     </nav>
   );
 }
 
 /**
  * The whole window is the stage: each page draws its scene edge to edge and floats its own
- * controls over it. Every page shows the SIMULATED label; the sandboxes say they are sandboxes.
+ * controls over it. The sandboxes say they are sandboxes.
  */
 export default function App() {
   const hash = useSyncExternalStore(subscribeToHash, () => location.hash);

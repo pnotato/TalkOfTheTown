@@ -4,7 +4,6 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 
 const COMPANY = "OUTRAGE AI COMPANY";
 const NAVY = "#14213d";
-const INK = "#1f2328";
 
 /** One look per news screen, so the plaza doesn't show the same panel over and over. */
 export const SCREEN_LOOKS = [
@@ -16,21 +15,8 @@ export const SCREEN_LOOKS = [
 
 const RESOLUTION = 1024; // canvas width; height follows the screen's aspect
 
-function badge(g: CanvasRenderingContext2D, x: number, y: number, size: number) {
-  g.font = `700 ${size}px system-ui, sans-serif`;
-  const w = g.measureText("SIMULATED").width + size;
-  g.fillStyle = "#ffffff";
-  g.fillRect(x, y, w, size * 1.5);
-  g.strokeStyle = INK;
-  g.lineWidth = size * 0.12;
-  g.strokeRect(x, y, w, size * 1.5);
-  g.fillStyle = INK;
-  g.textBaseline = "middle";
-  g.fillText("SIMULATED", x + size / 2, y + size * 0.78);
-}
-
 /**
- * A screen's placeholder: SIMULATED badge, the fictional company, a kicker and a headline
+ * A screen's placeholder: the fictional company, a kicker and a headline
  * area that says the story is still to come. Drawn once at the screen's aspect.
  */
 export function newsPlaceholder(
@@ -52,7 +38,6 @@ export function newsPlaceholder(
   g.fillStyle = look.accent;
   g.fillRect(0, h - u * 1.1, w, u * 1.1);
 
-  badge(g, u * 0.6, u * 0.6, u * 0.8);
   g.textBaseline = "alphabetic";
   g.fillStyle = "#ffffff";
   g.font = `800 ${u * 1.1}px system-ui, sans-serif`;
@@ -82,7 +67,6 @@ export function newsPlaceholder(
 /** A strip of news that repeats along x; scroll it by moving texture.offset.x. */
 export function newsTicker(): CanvasTexture {
   const items = [
-    "SIMULATED NEWS",
     `${COMPANY} SAYS A NEW FEATURE IS COMING`,
     "STORY DEVELOPING",
     "ALL COMPANIES FICTIONAL",
@@ -228,7 +212,7 @@ function adArt(g: CanvasRenderingContext2D, w: number, h: number, ad: (typeof AD
 
 /**
  * An ad screen's placeholder: a made-up product's name over abstract colour blocks, marked
- * SIMULATED AD. Tall banners write the name along their length.
+ * FICTIONAL PRODUCT. Tall banners write the name along their length.
  */
 export function adPlaceholder(aspect: number, ad: (typeof ADS)[number]): CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -259,7 +243,7 @@ export function adPlaceholder(aspect: number, ad: (typeof ADS)[number]): CanvasT
   g.fillText(ad.line, length / 2, across * 0.76, length * 0.9);
   g.font = `700 ${across * 0.08}px system-ui, sans-serif`;
   g.textAlign = "right";
-  g.fillText("SIMULATED AD \u00b7 FICTIONAL PRODUCT", length - across * 0.08, across * 0.1);
+  g.fillText("FICTIONAL PRODUCT", length - across * 0.08, across * 0.1);
   g.restore();
 
   const texture = new CanvasTexture(canvas);

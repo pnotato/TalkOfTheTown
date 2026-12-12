@@ -26,7 +26,6 @@ export default function SettingsMenu({
   grid,
   onGrid,
   connection,
-  label,
 }: {
   map: MapName;
   onMap: (map: MapName) => void;
@@ -35,8 +34,6 @@ export default function SettingsMenu({
   grid: boolean;
   onGrid: (grid: boolean) => void;
   connection: Connection;
-  /** The run's content label, which the UI must show. */
-  label: string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -151,7 +148,7 @@ export default function SettingsMenu({
             <span className="server-dot" aria-hidden />
             {CONNECTION_TEXT[connection]}
           </p>
-          <p>{label} · Fictional people, companies and events</p>
+          <p>Fictional people, companies and events</p>
         </footer>
       </div>
     </>

@@ -138,7 +138,6 @@ export default function StartPage({
             Before we <br />
             go to print
           </h1>
-          <h2>How it works</h2>
           <ol className="steps">
             {STEPS.map(({ Icon, text }) => (
               <li key={text}>
