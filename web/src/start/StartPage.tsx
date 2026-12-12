@@ -186,12 +186,8 @@ export default function StartPage({
                   <span className="pick-title display">{label}</span>
                   <span className="pick-note">{why}</span>
                   {id === "precomputed" && (
-                    <a
-                      className="pick-link"
-                      href="#/runs"
-                      aria-label="Saved runs"
-                      title="Saved runs"
-                    >
+                    <a className="pick-link" href="#/runs">
+                      <span className="pick-link-label">Saved runs</span>
                       <ArrowIcon direction="forward" />
                     </a>
                   )}
