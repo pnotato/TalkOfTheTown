@@ -80,7 +80,7 @@ function SidePanel({
  * Everything drawn over the replay, laid out so the town stays the picture and each edge has one
  * job:
  *
- * - top left: who you are (the game and the company; pressing it goes back to the
+ * - top left: who you are (the game; pressing it goes back to the
  *   start), and under it the selected blob's card;
  * - top centre: the story the town is passing round (pressing it opens the feed);
  * - top right: Feed, People, Analytics and Settings;
@@ -244,7 +244,6 @@ export default function GameHud({
             <span className="brand-title display">
               Talk <em>of the</em> Town
             </span>
-            {run && <span className="brand-kicker">{run.company}</span>}
           </span>
         </a>
 

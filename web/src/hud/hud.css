@@ -87,18 +87,6 @@
   font-weight: 400;
 }
 
-.brand-kicker {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 .hud-toolbar {
   display: flex;
   align-items: center;

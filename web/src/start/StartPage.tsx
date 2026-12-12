@@ -95,13 +95,20 @@ export default function StartPage({
       band={
         cover ? (
           <>
-            <p className="front-deck">You make the announcement. 100 blobs do the rest.</p>
-            <a className="front-go" href="#/setup" onClick={openFrom}>
-              Read all about it
-            </a>
-            <a className="front-back" href="#/runs">
-              Saved runs
-            </a>
+            <p className="front-deck">
+              You make the announcement. <strong>100 blobs do the rest.</strong>
+            </p>
+            <div className="front-actions">
+              <a className="front-ghost" href="#/runs">
+                Saved runs
+              </a>
+              <a className="front-go" href="#/setup" onClick={openFrom}>
+                Read all about it
+                <span className="front-go-arrow" aria-hidden>
+                  <ArrowIcon direction="forward" />
+                </span>
+              </a>
+            </div>
           </>
         ) : (
           <>
@@ -111,6 +118,9 @@ export default function StartPage({
             </a>
             <button type="submit" form={FORM_ID} className="front-go">
               Start the rumour
+              <span className="front-go-arrow" aria-hidden>
+                <ArrowIcon direction="forward" />
+              </span>
             </button>
           </>
         )
