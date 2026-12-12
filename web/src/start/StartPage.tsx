@@ -98,17 +98,12 @@ export default function StartPage({
             <p className="front-deck">
               You make the announcement. <strong>100 blobs do the rest.</strong>
             </p>
-            <div className="front-actions">
-              <a className="front-ghost" href="#/runs">
-                Saved runs
-              </a>
-              <a className="front-go" href="#/setup" onClick={openFrom}>
-                Read all about it
-                <span className="front-go-arrow" aria-hidden>
-                  <ArrowIcon direction="forward" />
-                </span>
-              </a>
-            </div>
+            <a className="front-go" href="#/setup" onClick={openFrom}>
+              Read all about it
+              <span className="front-go-arrow" aria-hidden>
+                <ArrowIcon direction="forward" />
+              </span>
+            </a>
           </>
         ) : (
           <>
@@ -190,6 +185,16 @@ export default function StartPage({
                   />
                   <span className="pick-title display">{label}</span>
                   <span className="pick-note">{why}</span>
+                  {id === "precomputed" && (
+                    <a
+                      className="pick-link"
+                      href="#/runs"
+                      aria-label="Saved runs"
+                      title="Saved runs"
+                    >
+                      <ArrowIcon direction="forward" />
+                    </a>
+                  )}
                   <Stamp />
                 </label>
               );
