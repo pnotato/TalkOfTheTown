@@ -2,7 +2,6 @@
 // game's made-up Outrage AI Company, and playful ads for made-up products. All fictional.
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 
-const COMPANY = "OUTRAGE AI COMPANY";
 const NAVY = "#14213d";
 
 /** One look per news screen, so the plaza doesn't show the same panel over and over. */
@@ -39,11 +38,6 @@ export function newsPlaceholder(
   g.fillRect(0, h - u * 1.1, w, u * 1.1);
 
   g.textBaseline = "alphabetic";
-  g.fillStyle = "#ffffff";
-  g.font = `800 ${u * 1.1}px system-ui, sans-serif`;
-  g.textAlign = "right";
-  g.fillText(COMPANY, w - u * 0.6, u * 1.6);
-
   g.textAlign = "left";
   g.fillStyle = look.accent;
   g.font = `800 ${u * 1.2}px system-ui, sans-serif`;
@@ -66,11 +60,7 @@ export function newsPlaceholder(
 
 /** A strip of news that repeats along x; scroll it by moving texture.offset.x. */
 export function newsTicker(): CanvasTexture {
-  const items = [
-    `${COMPANY} SAYS A NEW FEATURE IS COMING`,
-    "STORY DEVELOPING",
-    "ALL COMPANIES FICTIONAL",
-  ];
+  const items = ["A NEW FEATURE IS COMING", "STORY DEVELOPING", "ALL COMPANIES FICTIONAL"];
   const font = "700 38px system-ui, sans-serif";
   const canvas = document.createElement("canvas");
   const g = canvas.getContext("2d") as CanvasRenderingContext2D;
