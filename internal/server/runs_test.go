@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -183,7 +184,7 @@ func TestRunFileName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := runFileName(tt.log, tt.ai); got != tt.want {
+			if got := runFileName(tt.log, "", tt.ai); got != tt.want {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
@@ -211,5 +212,87 @@ func TestWriteSampleRun(t *testing.T) {
 	}
 	if n := names(t, dir); len(n) != 1 {
 		t.Fatalf("files %v, want only the sample", n)
+	}
+}
+
+func TestRunFileNameMap(t *testing.T) {
+	l := sim.RunLog{Seed: 2, Moments: []sim.MomentLog{{OptionID: "m0-bold"}}}
+	if got, want := runFileName(l, sim.MapTown, true), "seed-2_m0-bold_map-town_ai.json"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got, want := runFileName(l, sim.MapCity, false), "seed-2_m0-bold.json"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestParseRunFileName(t *testing.T) {
+	tests := []struct {
+		name string
+		want SavedRun
+		ok   bool
+	}{
+		{"seed-2_m0-bold_m1-honest.json", SavedRun{Seed: 2, Choices: []string{"m0-bold", "m1-honest"}, Map: "city"}, true},
+		{"seed-2_m0-bold_map-town_ai.json", SavedRun{Seed: 2, Choices: []string{"m0-bold"}, Map: "town", AI: true}, true},
+		{"seed-3.json", SavedRun{Seed: 3, Choices: []string{}, Map: "city"}, true},
+		{".run-123.tmp", SavedRun{}, false},
+		{"notes.json", SavedRun{}, false},
+		{"seed-x.json", SavedRun{}, false},
+		{"../seed-1.json", SavedRun{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := parseRunFileName(tt.name)
+			if ok != tt.ok {
+				t.Fatalf("ok = %v, want %v", ok, tt.ok)
+			}
+			if !ok {
+				return
+			}
+			tt.want.Name = tt.name
+			if got.Seed != tt.want.Seed || got.Map != tt.want.Map || got.AI != tt.want.AI || !slices.Equal(got.Choices, tt.want.Choices) {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSavedRunsRoundTrip(t *testing.T) {
+	captureLog(t)
+	dir := t.TempDir()
+	h := newWithRuns(dir)
+	if rec := postRun(h, fullRunBody); rec.Code != http.StatusOK {
+		t.Fatalf("run: %d %s", rec.Code, rec.Body)
+	}
+	os.WriteFile(filepath.Join(dir, "README.txt"), []byte("hi"), 0o644)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs", nil))
+	var list []SavedRun
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list) != 1 || list[0].Name != fullRunFile || list[0].Seed != 7 {
+		t.Fatalf("list = %s (%v)", rec.Body, err)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs/"+fullRunFile, nil))
+	want, _ := os.ReadFile(filepath.Join(dir, fullRunFile))
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), want) {
+		t.Fatalf("get: %d, %d bytes, want %d", rec.Code, rec.Body.Len(), len(want))
+	}
+
+	for _, bad := range []string{"README.txt", "missing.json", "..%2Fx.json"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs/"+bad, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status %d, want 404", bad, rec.Code)
+		}
+	}
+}
+
+func TestSavedRunsWithoutDir(t *testing.T) {
+	h := newWithRuns("")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs", nil))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
 }

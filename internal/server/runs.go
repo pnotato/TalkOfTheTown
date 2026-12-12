@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"talkofthetown/internal/sim"
 	"talkofthetown/internal/sim/content"
@@ -14,11 +17,11 @@ import (
 // SampleSeed is the seed of the run cmd/server writes at startup.
 const SampleSeed = 1
 
-// WriteRun writes body, the encoded l, to dir and returns the file's path. ai says whether a
-// model wrote l's lines.
+// WriteRun writes body, the encoded l, to dir and returns the file's path. mapName is the map l
+// walked ("" or "city" for the city), and ai says whether a model wrote l's lines.
 // It creates dir if needed, and writes a temp file in dir and renames it into
 // place, so a reader never sees half a file.
-func WriteRun(dir string, l sim.RunLog, ai bool, body []byte) (string, error) {
+func WriteRun(dir string, l sim.RunLog, mapName string, ai bool, body []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -33,7 +36,7 @@ func WriteRun(dir string, l sim.RunLog, ai bool, body []byte) (string, error) {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	path := filepath.Join(dir, runFileName(l, ai))
+	path := filepath.Join(dir, runFileName(l, mapName, ai))
 	if err == nil {
 		err = os.Rename(f.Name(), path)
 	}
@@ -45,26 +48,120 @@ func WriteRun(dir string, l sim.RunLog, ai bool, body []byte) (string, error) {
 }
 
 // runFileName is seed-<seed>_<optionId>_..._<optionId>.json, from the log's
-// own moments. sim.Run has already checked the ids against the content; they
+// own moments, then _map-<name> for any map but the city. sim.Run has already checked the ids against the content; they
 // are still cut down to [A-Za-z0-9-] so a name can never leave dir. A run whose
 // lines a model wrote ends in _ai, so a free run never replaces a paid one.
-func runFileName(l sim.RunLog, ai bool) string {
+func runFileName(l sim.RunLog, mapName string, ai bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "seed-%d", l.Seed)
 	for _, m := range l.Moments {
 		b.WriteByte('_')
-		b.WriteString(strings.Map(func(r rune) rune {
-			if r == '-' || '0' <= r && r <= '9' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z' {
-				return r
-			}
-			return '-'
-		}, m.OptionID))
+		b.WriteString(fileSafe(m.OptionID))
+	}
+	if mapName != "" && mapName != sim.MapCity {
+		b.WriteString("_map-" + fileSafe(mapName))
 	}
 	if ai {
 		b.WriteString("_ai")
 	}
 	b.WriteString(".json")
 	return b.String()
+}
+
+// fileSafe cuts s down to [A-Za-z0-9-].
+func fileSafe(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || '0' <= r && r <= '9' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z' {
+			return r
+		}
+		return '-'
+	}, s)
+}
+
+// SavedRun describes one run log in the runs directory, as GET /api/runs lists it.
+type SavedRun struct {
+	Name    string   `json:"name"`    // file name; GET /api/runs/{name} serves it
+	Seed    uint64   `json:"seed"`    // from the name
+	Choices []string `json:"choices"` // option ids, in order
+	Map     string   `json:"map"`     // "city", "town" or "harbour"
+	AI      bool     `json:"ai"`      // a model wrote the lines
+	Saved   string   `json:"saved"`   // file modification time, RFC 3339
+}
+
+// ListRuns lists the run logs in dir, newest first. A missing dir has none.
+// Files whose names runFileName could not have written are skipped.
+func ListRuns(dir string) ([]SavedRun, error) {
+	es, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return []SavedRun{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		run SavedRun
+		mod time.Time
+	}
+	var found []entry
+	for _, e := range es {
+		r, ok := parseRunFileName(e.Name())
+		if !ok || !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		r.Saved = info.ModTime().UTC().Format(time.RFC3339)
+		found = append(found, entry{r, info.ModTime()})
+	}
+	slices.SortStableFunc(found, func(a, b entry) int { return b.mod.Compare(a.mod) })
+	out := make([]SavedRun, len(found))
+	for k, f := range found {
+		out[k] = f.run
+	}
+	return out, nil
+}
+
+// parseRunFileName reads back what runFileName wrote.
+func parseRunFileName(name string) (SavedRun, bool) {
+	base, ok := strings.CutSuffix(name, ".json")
+	if !ok || !validRunName(name) {
+		return SavedRun{}, false
+	}
+	parts := strings.Split(base, "_")
+	seedText, ok := strings.CutPrefix(parts[0], "seed-")
+	if !ok {
+		return SavedRun{}, false
+	}
+	seed, err := strconv.ParseUint(seedText, 10, 64)
+	if err != nil {
+		return SavedRun{}, false
+	}
+	r := SavedRun{Name: name, Seed: seed, Choices: []string{}, Map: sim.MapCity}
+	rest := parts[1:]
+	if n := len(rest); n > 0 && rest[n-1] == "ai" {
+		r.AI, rest = true, rest[:n-1]
+	}
+	if n := len(rest); n > 0 && strings.HasPrefix(rest[n-1], "map-") {
+		r.Map, rest = strings.TrimPrefix(rest[n-1], "map-"), rest[:n-1]
+	}
+	r.Choices = append(r.Choices, rest...)
+	return r, true
+}
+
+// validRunName is a plain file name of [A-Za-z0-9_-] ending in .json, so it can never leave dir.
+func validRunName(name string) bool {
+	base, ok := strings.CutSuffix(name, ".json")
+	if !ok || base == "" {
+		return false
+	}
+	for _, r := range base {
+		if !(r == '-' || r == '_' || '0' <= r && r <= '9' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z') {
+			return false
+		}
+	}
+	return true
 }
 
 // WriteSampleRun plays SampleSeed with the first option of every moment, narrates
@@ -94,5 +191,5 @@ func WriteSampleRun(dir string, brain sim.Brain) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return WriteRun(dir, l, false, body)
+	return WriteRun(dir, l, sim.MapCity, false, body)
 }

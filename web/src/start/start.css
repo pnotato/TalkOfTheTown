@@ -736,3 +736,29 @@
     transition: none !important;
   }
 }
+
+/* The saved runs menu: one link per run, scrolling if there are many. */
+.saved-runs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.saved-runs-list a {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.saved-runs-list a:hover,
+.saved-runs-list a:focus-visible {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}

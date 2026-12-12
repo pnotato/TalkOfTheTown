@@ -99,6 +99,9 @@ export default function StartPage({
             <a className="front-go" href="#/setup" onClick={openFrom}>
               Read all about it
             </a>
+            <a className="front-back" href="#/runs">
+              Saved runs
+            </a>
           </>
         ) : (
           <>

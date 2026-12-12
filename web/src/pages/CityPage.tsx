@@ -59,6 +59,20 @@ async function fetchRun(
   throw new RunRefused("the sim kept asking for announcements");
 }
 
+/** A saved run, as the server wrote it: nothing is simulated and no model is called. */
+async function fetchSavedRun(name: string, signal: AbortSignal): Promise<RunLog> {
+  const response = await fetch(`/api/runs/${encodeURIComponent(name)}`, { signal });
+  if (response.status === 404) throw new RunRefused("that saved run is gone");
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as RunLog;
+}
+
+/** The map a saved run walked, from its name (runFileName in internal/server). */
+function savedRunMap(name: string): MapName {
+  const m = /_map-([a-z]+)/.exec(name)?.[1];
+  return MAPS.find((x) => x.id === m)?.id ?? "city";
+}
+
 type Result = { key: string; run: RunLog } | { key: string; error: string };
 
 /**
@@ -102,19 +116,22 @@ function MapStage({
 /**
  * The city replaying a simulated run: the town walks the streets as the sim moved it, and moods
  * change as each round's talk lands. Fetches the run for the seed, then plays it, starting from what
- * the player picked on the setup screen.
+ * the player picked on the setup screen. With `savedRun`, it replays that saved run instead; asking
+ * for another seed or map leaves the replay for a new game.
  */
 export default function CityPage({
   setup,
   onVoice,
+  savedRun,
 }: {
   setup: Setup;
   onVoice: (voice: Voice) => void;
+  savedRun?: string;
 }) {
   const reduceMotion = useReducedMotion();
   const [seed, setSeed] = useState(FIRST_SEED);
   const [attempt, setAttempt] = useState(0);
-  const [map, setMap] = useState<MapName>(setup.map);
+  const [map, setMap] = useState<MapName>(savedRun ? savedRunMap(savedRun) : setup.map);
   const { voice, tone } = setup;
   const [result, setResult] = useState<Result | null>(null);
   const [playing, setPlaying] = useState(!reduceMotion);
@@ -127,13 +144,16 @@ export default function CityPage({
   // every run a model writes, which takes minutes.
   const [covered, setCovered] = useState(true);
 
-  const key = `${seed}/${attempt}/${map}/${voice}`;
+  const key = `${savedRun ?? seed}/${attempt}/${map}/${voice}`;
   useEffect(() => {
     const controller = new AbortController();
     const onProgress = (played: number) => {
       if (!controller.signal.aborted) setProgress({ key, played });
     };
-    fetchRun({ seed, map, voice, tone }, controller.signal, onProgress).then(
+    const request = savedRun
+      ? fetchSavedRun(savedRun, controller.signal)
+      : fetchRun({ seed, map, voice, tone }, controller.signal, onProgress);
+    request.then(
       (run) => {
         if (!controller.signal.aborted) setResult({ key, run });
       },
@@ -145,7 +165,7 @@ export default function CityPage({
       },
     );
     return () => controller.abort();
-  }, [key, seed, map, voice, tone]);
+  }, [key, seed, map, voice, tone, savedRun]);
 
   // Until the result for this seed, attempt, map and voice arrives, the page is loading.
   const current = result?.key === key ? result : null;
@@ -174,6 +194,10 @@ export default function CityPage({
   };
   const usePrecomputed = () => onVoice("precomputed");
   const newSeed = () => {
+    if (savedRun) {
+      location.hash = "#/play";
+      return;
+    }
     setCovered(voice === "ai");
     setSeed((s) => s + 1);
     setRound(0);
@@ -182,6 +206,10 @@ export default function CityPage({
   };
   const chooseMap = (next: MapName) => {
     if (next === map) return;
+    if (savedRun) {
+      location.hash = "#/play";
+      return;
+    }
     setCovered(voice === "ai");
     setMap(next);
     setRound(0);
@@ -222,7 +250,7 @@ export default function CityPage({
             onSpeed={setSpeed}
             map={map}
             onMap={chooseMap}
-            seed={seed}
+            seed={savedRun && run ? run.seed : seed}
             onNewSeed={newSeed}
             grid={grid}
             onGrid={setGrid}
