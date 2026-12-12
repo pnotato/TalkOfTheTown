@@ -564,10 +564,10 @@ Every blob also has an emotion mix `F`: seven shares in percent that always add 
 | Emotion | Face and colour in the scene |
 |---|---|
 | `calm` | flat, grey |
-| `joy` | smile, gold |
-| `trust` | sleepy, green |
-| `surprise` | o, orange |
-| `fear` | worried, purple |
+| `joy` | smile, bright green |
+| `trust` | sleepy, deep green |
+| `surprise` | o, yellow |
+| `fear` | worried, dark yellow |
 | `sadness` | frown, blue |
 | `anger` | angry, red |
 
