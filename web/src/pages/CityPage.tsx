@@ -42,7 +42,7 @@ async function fetchRun(
     const response = await fetch("/api/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seed, choices, map, voice }),
+      body: JSON.stringify({ seed, choices, map, voice, tone }),
       signal,
     });
     // The Vite proxy answers 5xx when the Go server is down.

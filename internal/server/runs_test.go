@@ -17,11 +17,14 @@ import (
 
 const (
 	fullRunBody = `{"seed":7,"choices":["m0-honest","m1-bold","m2-honest","m3-bold","m4-upbeat"]}`
-	fullRunFile = "seed-7_m0-honest_m1-bold_m2-honest_m3-bold_m4-upbeat.json"
+	fullRunStem = "seed-7_m0-honest_m1-bold_m2-honest_m3-bold_m4-upbeat"
+	fullRunFile = fullRunStem + "_ai.json" // only runs a model wrote are saved
 )
 
+// newWithRuns is a server whose blobs speak with a model (a fake one), saving runs to dir.
 func newWithRuns(dir string) http.Handler {
-	return New(Config{MaxRounds: DefaultMaxRounds, MaxBlobs: DefaultMaxBlobs, RunsDir: dir}, sim.StubBrain{}, nil, nil)
+	return New(Config{MaxRounds: DefaultMaxRounds, MaxBlobs: DefaultMaxBlobs, RunsDir: dir}, sim.StubBrain{},
+		func() sim.Voice { return &recordVoice{} }, nil)
 }
 
 // names lists dir's entries; a missing dir has none.
@@ -85,10 +88,9 @@ type wroteVoice struct {
 
 func (v *wroteVoice) Wrote() bool { return v.wrote }
 
-// A free run of the same story must not replace a paid one's log, so only the runs the model
-// wrote are named _ai.
+// Only runs a model wrote are saved: a precomputed run replays the same from its seed, free.
 func TestRunFilePerVoice(t *testing.T) {
-	aiFile := strings.TrimSuffix(fullRunFile, ".json") + "_ai.json"
+	aiFile := fullRunFile
 	model := func() sim.Voice { return &recordVoice{} }
 	for _, tt := range []struct {
 		name     string
@@ -96,13 +98,13 @@ func TestRunFilePerVoice(t *testing.T) {
 		voice    string
 		want     string
 	}{
-		{"stub server, absent", nil, ``, fullRunFile},
-		{"stub server, precomputed", nil, `,"voice":"precomputed"`, fullRunFile},
+		{"stub server, absent", nil, ``, ""},
+		{"stub server, precomputed", nil, `,"voice":"precomputed"`, ""},
 		{"model server, absent", model, ``, aiFile},
 		{"model server, ai", model, `,"voice":"ai"`, aiFile},
-		{"model server, precomputed", model, `,"voice":"precomputed"`, fullRunFile},
+		{"model server, precomputed", model, `,"voice":"precomputed"`, ""},
 		{"model wrote some lines", func() sim.Voice { return &wroteVoice{wrote: true} }, `,"voice":"ai"`, aiFile},
-		{"model wrote nothing", func() sim.Voice { return &wroteVoice{} }, `,"voice":"ai"`, fullRunFile},
+		{"model wrote nothing", func() sim.Voice { return &wroteVoice{} }, `,"voice":"ai"`, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			captureLog(t)
@@ -112,8 +114,12 @@ func TestRunFilePerVoice(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 			}
-			if got := names(t, dir); !slices.Equal(got, []string{tt.want}) {
-				t.Fatalf("files %v, want [%s]", got, tt.want)
+			var want []string
+			if tt.want != "" {
+				want = []string{tt.want}
+			}
+			if got := names(t, dir); !slices.Equal(got, want) {
+				t.Fatalf("files %v, want %v", got, want)
 			}
 		})
 	}
@@ -152,7 +158,7 @@ func TestRunUnwritableDirStillAnswers(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
-	if want := postRun(newTest(), fullRunBody); !bytes.Equal(rec.Body.Bytes(), want.Body.Bytes()) {
+	if want := postRun(newWithRuns(""), fullRunBody); !bytes.Equal(rec.Body.Bytes(), want.Body.Bytes()) {
 		t.Fatal("body differs from a server that writes nothing")
 	}
 	if !strings.Contains(logs.String(), "not written") {
@@ -184,44 +190,55 @@ func TestRunFileName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := runFileName(tt.log, "", tt.ai); got != tt.want {
+			if got := runFileName(tt.log, "", "", tt.ai); got != tt.want {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestWriteSampleRun(t *testing.T) {
-	dir := t.TempDir()
-	path, err := WriteSampleRun(dir, sim.StubBrain{})
-	if err != nil {
-		t.Fatal(err)
+func TestRunFileNameMap(t *testing.T) {
+	l := sim.RunLog{Seed: 2, Moments: []sim.MomentLog{{OptionID: "m0-bold"}}}
+	if got, want := runFileName(l, sim.MapTown, "", true), "seed-2_m0-bold_map-town_ai.json"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
-	first := []string{"m0-honest", "m1-modest", "m2-honest", "m3-modest", "m4-honest"}
-	if want := filepath.Join(dir, "seed-1_"+strings.Join(first, "_")+".json"); path != want {
-		t.Fatalf("path %q, want %q", path, want)
-	}
-	got, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// It is exactly what the API returns for the same seed and choices.
-	req, _ := json.Marshal(map[string]any{"seed": SampleSeed, "choices": first})
-	if rec := postRun(newTest(), string(req)); !bytes.Equal(got, rec.Body.Bytes()) {
-		t.Fatal("sample file differs from the API's response for the same run")
-	}
-	if n := names(t, dir); len(n) != 1 {
-		t.Fatalf("files %v, want only the sample", n)
+	if got, want := runFileName(l, sim.MapCity, "", false), "seed-2_m0-bold.json"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
-func TestRunFileNameMap(t *testing.T) {
+// The preset the player picked (how loud the news is) is kept in the name, after the map.
+func TestRunFileNameTone(t *testing.T) {
 	l := sim.RunLog{Seed: 2, Moments: []sim.MomentLog{{OptionID: "m0-bold"}}}
-	if got, want := runFileName(l, sim.MapTown, true), "seed-2_m0-bold_map-town_ai.json"; got != want {
+	if got, want := runFileName(l, sim.MapTown, "hyped", true), "seed-2_m0-bold_map-town_tone-hyped_ai.json"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if got, want := runFileName(l, sim.MapCity, false), "seed-2_m0-bold.json"; got != want {
+	if got, want := runFileName(l, sim.MapCity, "honest", false), "seed-2_m0-bold_tone-honest.json"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// A run posted with a tone is saved, and listed, with it; one posted with a tone the setup
+// doesn't offer is refused.
+func TestRunTone(t *testing.T) {
+	captureLog(t)
+	dir := t.TempDir()
+	h := newWithRuns(dir)
+	if rec := postRun(h, strings.TrimSuffix(fullRunBody, "}")+`,"tone":"upbeat"}`); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	want := fullRunStem + "_tone-upbeat_ai.json"
+	if got := names(t, dir); !slices.Equal(got, []string{want}) {
+		t.Fatalf("files %v, want [%s]", got, want)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs", nil))
+	var list []SavedRun
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list) != 1 || list[0].Tone != "upbeat" {
+		t.Fatalf("list = %s (%v)", rec.Body, err)
+	}
+	if rec := postRun(h, strings.TrimSuffix(fullRunBody, "}")+`,"tone":"loud"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown tone: status = %d, want 400", rec.Code)
 	}
 }
 
@@ -233,6 +250,8 @@ func TestParseRunFileName(t *testing.T) {
 	}{
 		{"seed-2_m0-bold_m1-honest.json", SavedRun{Seed: 2, Choices: []string{"m0-bold", "m1-honest"}, Map: "city"}, true},
 		{"seed-2_m0-bold_map-town_ai.json", SavedRun{Seed: 2, Choices: []string{"m0-bold"}, Map: "town", AI: true}, true},
+		{"seed-2_m0-bold_map-town_tone-hyped_ai.json", SavedRun{Seed: 2, Choices: []string{"m0-bold"}, Map: "town", Tone: "hyped", AI: true}, true},
+		{"seed-2_m0-honest_tone-honest.json", SavedRun{Seed: 2, Choices: []string{"m0-honest"}, Map: "city", Tone: "honest"}, true},
 		{"seed-3.json", SavedRun{Seed: 3, Choices: []string{}, Map: "city"}, true},
 		{".run-123.tmp", SavedRun{}, false},
 		{"notes.json", SavedRun{}, false},
@@ -249,7 +268,7 @@ func TestParseRunFileName(t *testing.T) {
 				return
 			}
 			tt.want.Name = tt.name
-			if got.Seed != tt.want.Seed || got.Map != tt.want.Map || got.AI != tt.want.AI || !slices.Equal(got.Choices, tt.want.Choices) {
+			if got.Seed != tt.want.Seed || got.Map != tt.want.Map || got.Tone != tt.want.Tone || got.AI != tt.want.AI || !slices.Equal(got.Choices, tt.want.Choices) {
 				t.Fatalf("got %+v, want %+v", got, tt.want)
 			}
 		})
@@ -264,6 +283,8 @@ func TestSavedRunsRoundTrip(t *testing.T) {
 		t.Fatalf("run: %d %s", rec.Code, rec.Body)
 	}
 	os.WriteFile(filepath.Join(dir, "README.txt"), []byte("hi"), 0o644)
+	// A precomputed run saved before only AI runs were kept isn't listed.
+	os.WriteFile(filepath.Join(dir, fullRunStem+".json"), []byte("{}"), 0o644)
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs", nil))

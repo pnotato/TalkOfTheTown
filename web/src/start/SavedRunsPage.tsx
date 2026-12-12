@@ -2,10 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowIcon } from "../hud/icons.tsx";
 import { MAPS } from "../hud/settings.ts";
 import FrontPage from "./FrontPage.tsx";
-import { replayHash, type SavedRun } from "./savedRuns.ts";
-
-/** "m2-bold" reads as "bold": the tone the player picked at that announcement. */
-const tone = (optionId: string) => optionId.replace(/^m\d+-/, "");
+import { replayHash, runPreset, type SavedRun } from "./savedRuns.ts";
 
 type State = { runs: SavedRun[] } | { error: string } | null;
 
@@ -41,7 +38,7 @@ export default function SavedRunsPage() {
         {state === null && <p>Loading…</p>}
         {state && "error" in state && <p role="alert">{state.error}</p>}
         {state && "runs" in state && state.runs.length === 0 && (
-          <p>No saved runs yet. Play one to the end and it lands here.</p>
+          <p>No saved runs yet. Play one with AI-generated lines to the end and it lands here.</p>
         )}
         {state && "runs" in state && state.runs.length > 0 && (
           <ul className="saved-runs-list">
@@ -52,8 +49,8 @@ export default function SavedRunsPage() {
                     Seed {r.seed} · {MAPS.find((m) => m.id === r.map)?.label ?? r.map}
                   </span>
                   <span className="pick-note">
-                    {r.choices.map(tone).join(" → ") || "No announcements"} ·{" "}
-                    {r.ai ? "AI-generated" : "Precomputed"} · {new Date(r.saved).toLocaleString()}
+                    {runPreset(r)} · {r.ai ? "AI-generated" : "Precomputed"} ·{" "}
+                    {new Date(r.saved).toLocaleString()}
                   </span>
                 </a>
               </li>

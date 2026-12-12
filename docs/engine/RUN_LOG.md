@@ -17,20 +17,22 @@ The server writes a log file only when `RUNS_DIR` is set. `make dev` and
 `make server` set it to `runs/scratch` (git-ignored). `.env` or your shell can
 override it, and an empty value turns writing off.
 
-- **At startup**, before it listens, the server plays seed 1 with the first
-  option of every moment and writes that run. It always uses the stub brain,
-  so a restart never costs anything.
-- **After each finished run**, meaning a `POST /api/run` with all 5 choices,
-  so `next` is `null`. The file holds exactly the bytes sent to the client.
-  Partial runs (fewer than 5 choices) are not written.
+The server writes a log **after each finished run whose lines a model
+wrote**, meaning a `POST /api/run` with all 5 choices (so `next` is `null`)
+and the AI-generated voice. The file holds exactly the bytes sent to the
+client. Partial runs (fewer than 5 choices) and precomputed runs are not
+written: a precomputed run replays the same from its seed and choices, for
+free. If the model wrote no line at all (every line fell back to the
+precomputed ones), the run counts as precomputed and is not written either.
 
-File names are `seed-<seed>_<optionId>_<optionId>_..._<optionId>.json`, one
-option id per moment, in order. A run whose lines a model wrote ends in
-`_ai.json`, so a precomputed run never replaces it:
+File names are `seed-<seed>_<optionId>_<optionId>_..._<optionId>`, one option
+id per moment, in order, then `_map-<map>` for any map but the city,
+`_tone-<tone>` for the setup's preset (`honest`, `upbeat` or `hyped`) and
+`_ai.json`:
 
 ```
-runs/scratch/seed-1_m0-honest_m1-modest_m2-honest_m3-modest_m4-honest.json
-runs/scratch/seed-7_m0-honest_m1-bold_m2-honest_m3-bold_m4-upbeat.json
+runs/scratch/seed-7_m0-honest_m1-bold_m2-honest_m3-bold_m4-upbeat_tone-upbeat_ai.json
+runs/scratch/seed-3_m0-bold_m1-bold_m2-bold_m3-bold_m4-bold_map-town_tone-hyped_ai.json
 ```
 
 The ids come from the log itself, after the engine has checked them against
@@ -45,7 +47,7 @@ answers 200 with the full log.
 
 ## Size
 
-A full run is about 450–480 KB of compact JSON (447 KB for the startup run,
+A full run is about 450–480 KB of compact JSON (447 KB for seed 1 with the first option of every moment,
 478 KB for seed 7 above). Measured on seed 7, by field:
 
 | Part | Bytes | Share |
@@ -179,7 +181,7 @@ The words never change a number: the formulas decide every event and score, then
 
 ## An excerpt
 
-The startup run (seed 1), cut down, with notes after `//` (JSON itself has
+Seed 1 with the first option of every moment, cut down, with notes after `//` (JSON itself has
 no comments):
 
 ```
@@ -222,7 +224,7 @@ no comments):
 ## `jq` recipes
 
 Set `F` to a log file first, e.g.
-`F=runs/scratch/seed-7_m0-honest_m1-bold_m2-honest_m3-bold_m4-upbeat.json`.
+`F=runs/scratch/seed-7_m0-honest_m1-bold_m2-honest_m3-bold_m4-upbeat_tone-upbeat_ai.json`.
 
 Blob 3's positions over the whole run, as `[x, z]` coordinates (501 of
 them: the start plus 10 per round):
