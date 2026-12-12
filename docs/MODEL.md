@@ -564,10 +564,10 @@ Every blob also has an emotion mix `F`: seven shares in percent that always add 
 | Emotion | Face and colour in the scene |
 |---|---|
 | `calm` | flat, grey |
-| `joy` | smile, gold |
-| `trust` | sleepy, green |
-| `surprise` | o, orange |
-| `fear` | worried, purple |
+| `joy` | smile, bright green |
+| `trust` | sleepy, deep green |
+| `surprise` | o, yellow |
+| `fear` | worried, dark yellow |
 | `sadness` | frown, blue |
 | `anger` | angry, red |
 
@@ -669,7 +669,7 @@ Worked values, trying it, gap −50, prior mix calm 50 / surprise 50:
 
 | Blob | `d` | Anger in `M` | `rate` | `F` after | Shows |
 |---|---|---|---|---|---|
-| `gullible` | 25 | 56% | 0.22 | calm 39, surprise 39, anger 12, sadness 10 | grey or orange |
+| `gullible` | 25 | 56% | 0.22 | calm 39, surprise 39, anger 12, sadness 10 | grey or yellow |
 | average | 50 | 71% | 0.45 | calm 28, surprise 28, anger 32, sadness 13 | red |
 | `skeptic` | 100 | 83% | 0.80 | calm 10, surprise 10, anger 67, sadness 13 | red |
 

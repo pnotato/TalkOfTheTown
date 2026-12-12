@@ -8,15 +8,16 @@ export const MOODS = ["smile", "sleepy", "flat", "o", "frown", "worried", "angry
 
 export type Mood = (typeof MOODS)[number];
 
-// Body colour per mood, sampled from the lit top faces of the coloured cubes in docs/blobs.png.
+// Body colour per mood, grouped so colours read as everyday sense: grey for no opinion, green for
+// happy, yellow for uneasy, blue for sad, red for angry. Moods in one group differ only in shade.
 // The canvas renders without tone mapping, so a lit top face shows exactly these colours.
 export const MOOD_COLOR: Record<Mood, string> = {
-  smile: "#c8af56",
-  sleepy: "#6ba676",
+  smile: "#5cb85c",
+  sleepy: "#3f8a55",
   flat: "#a2a099",
-  o: "#c28141",
+  o: "#e0c341",
   frown: "#4879b3",
-  worried: "#805cad",
+  worried: "#b89a2e",
   angry: "#ae3935",
 };
 
