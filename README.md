@@ -1,3 +1,7 @@
+---
+created: 2026-12-11T20:42
+updated: 2026-12-11T21:10
+---
 # Talk of the Town
 
 ![Talk of the Town title screen](docs/screenshots/readme-hero.png)
@@ -46,9 +50,7 @@ Each round, some blobs talk one on one, some post to social media, some scroll t
 - When a feature ships, each blob compares it to what it *heard*, not what was announced.
 - Broken promises add up. Each one makes the next announcement land worse.
 
-### Why it looks like Canada
-
-The town is modelled on the Canadian population. Ages follow Statistics Canada estimates (about 20% children, 60% adults, 20% elders), starting opinions follow a Canadian poll on AI, and the rules for trust, sharing and emotion each come from published research. Every number is cited in [docs/BLOBS.md](docs/BLOBS.md) and [docs/MODEL.md](docs/MODEL.md). The five announcements are fictional, but each one echoes a real AI controversy, mapped in [docs/CLAIMS.md](docs/CLAIMS.md).
+The population is built to be somewhat representative of a Canadian population in 2026. Ages roughly follow Statistics Canada estimates (about 20% children, 60% adults, 20% elders), starting opinions follow a Canadian poll on AI, and the rules for trust, sharing and emotion each come from published research. Read more about each statistic in [docs/BLOBS.md](docs/BLOBS.md) and [docs/MODEL.md](docs/MODEL.md). Claims are based off of real AI Hype, read more in [docs/CLAIMS.md](docs/CLAIMS.md).
 
 ## Screenshots
 
@@ -65,7 +67,7 @@ The town is modelled on the Canadian population. Ages follow Statistics Canada e
 
 - **Go** runs the simulation. It is deterministic and uses only the standard library.
 - **React + TypeScript** with **Three.js** (React Three Fiber) replays the run in 3D.
-- **Claude** (optional) writes what each blob says and thinks. Without it the game uses prewritten lines and costs nothing. The scores never depend on the model.
+- **Claude Haiku 5.5** (optional) writes what each blob says and thinks. Without it the game uses prewritten lines and costs nothing. The scores never depend on the model.
 
 ## AI usage
 
