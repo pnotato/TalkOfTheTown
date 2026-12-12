@@ -184,7 +184,7 @@ func TestRunFileName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := runFileName(tt.log, "", tt.ai); got != tt.want {
+			if got := runFileName(tt.log, "", "", tt.ai); got != tt.want {
 				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
@@ -217,11 +217,46 @@ func TestWriteSampleRun(t *testing.T) {
 
 func TestRunFileNameMap(t *testing.T) {
 	l := sim.RunLog{Seed: 2, Moments: []sim.MomentLog{{OptionID: "m0-bold"}}}
-	if got, want := runFileName(l, sim.MapTown, true), "seed-2_m0-bold_map-town_ai.json"; got != want {
+	if got, want := runFileName(l, sim.MapTown, "", true), "seed-2_m0-bold_map-town_ai.json"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	if got, want := runFileName(l, sim.MapCity, false), "seed-2_m0-bold.json"; got != want {
+	if got, want := runFileName(l, sim.MapCity, "", false), "seed-2_m0-bold.json"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// The preset the player picked (how loud the news is) is kept in the name, after the map.
+func TestRunFileNameTone(t *testing.T) {
+	l := sim.RunLog{Seed: 2, Moments: []sim.MomentLog{{OptionID: "m0-bold"}}}
+	if got, want := runFileName(l, sim.MapTown, "hyped", true), "seed-2_m0-bold_map-town_tone-hyped_ai.json"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got, want := runFileName(l, sim.MapCity, "honest", false), "seed-2_m0-bold_tone-honest.json"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// A run posted with a tone is saved, and listed, with it; one posted with a tone the setup
+// doesn't offer is refused.
+func TestRunTone(t *testing.T) {
+	captureLog(t)
+	dir := t.TempDir()
+	h := newWithRuns(dir)
+	if rec := postRun(h, strings.TrimSuffix(fullRunBody, "}")+`,"tone":"upbeat"}`); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	want := strings.TrimSuffix(fullRunFile, ".json") + "_tone-upbeat.json"
+	if got := names(t, dir); !slices.Equal(got, []string{want}) {
+		t.Fatalf("files %v, want [%s]", got, want)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/runs", nil))
+	var list []SavedRun
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list) != 1 || list[0].Tone != "upbeat" {
+		t.Fatalf("list = %s (%v)", rec.Body, err)
+	}
+	if rec := postRun(h, strings.TrimSuffix(fullRunBody, "}")+`,"tone":"loud"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown tone: status = %d, want 400", rec.Code)
 	}
 }
 
@@ -233,6 +268,8 @@ func TestParseRunFileName(t *testing.T) {
 	}{
 		{"seed-2_m0-bold_m1-honest.json", SavedRun{Seed: 2, Choices: []string{"m0-bold", "m1-honest"}, Map: "city"}, true},
 		{"seed-2_m0-bold_map-town_ai.json", SavedRun{Seed: 2, Choices: []string{"m0-bold"}, Map: "town", AI: true}, true},
+		{"seed-2_m0-bold_map-town_tone-hyped_ai.json", SavedRun{Seed: 2, Choices: []string{"m0-bold"}, Map: "town", Tone: "hyped", AI: true}, true},
+		{"seed-2_m0-honest_tone-honest.json", SavedRun{Seed: 2, Choices: []string{"m0-honest"}, Map: "city", Tone: "honest"}, true},
 		{"seed-3.json", SavedRun{Seed: 3, Choices: []string{}, Map: "city"}, true},
 		{".run-123.tmp", SavedRun{}, false},
 		{"notes.json", SavedRun{}, false},
@@ -249,7 +286,7 @@ func TestParseRunFileName(t *testing.T) {
 				return
 			}
 			tt.want.Name = tt.name
-			if got.Seed != tt.want.Seed || got.Map != tt.want.Map || got.AI != tt.want.AI || !slices.Equal(got.Choices, tt.want.Choices) {
+			if got.Seed != tt.want.Seed || got.Map != tt.want.Map || got.Tone != tt.want.Tone || got.AI != tt.want.AI || !slices.Equal(got.Choices, tt.want.Choices) {
 				t.Fatalf("got %+v, want %+v", got, tt.want)
 			}
 		})

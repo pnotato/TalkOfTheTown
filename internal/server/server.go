@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"talkofthetown/internal/sim"
@@ -122,7 +123,11 @@ type runRequest struct {
 	Choices []string `json:"choices"`
 	Map     string   `json:"map"`   // "city", "town" or "harbour"; empty means city
 	Voice   string   `json:"voice"` // "precomputed" or "ai"; empty means ai if the server has it
+	Tone    string   `json:"tone"`  // the preset that picks the announcements; kept with the saved run
 }
+
+// tones are the presets the setup offers for how loud the company's announcements are.
+var tones = []string{"honest", "upbeat", "hyped"}
 
 // handleRun serves POST /api/run. Stateless: the run is replayed from the seed, then a voice writes
 // what the blobs think and say (a model-backed voice remembers what it already wrote, so the
@@ -141,6 +146,10 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 	}
 	if req.Voice != "" && req.Voice != voicePrecomputed && req.Voice != voiceAI {
 		writeError(w, http.StatusBadRequest, `voice must be "precomputed" or "ai"`)
+		return
+	}
+	if req.Tone != "" && !slices.Contains(tones, req.Tone) {
+		writeError(w, http.StatusBadRequest, `tone must be "honest", "upbeat" or "hyped"`)
 		return
 	}
 	ai := newVoice != nil && req.Voice != voicePrecomputed
@@ -182,7 +191,7 @@ func handleRun(w http.ResponseWriter, r *http.Request, cfg Config, brain sim.Bra
 		ai = false // every line fell back to the stub's, so it's a precomputed run after all
 	}
 	// The client already has its answer; a failed write only costs the file.
-	if path, err := WriteRun(cfg.RunsDir, run, req.Map, ai, body); err != nil {
+	if path, err := WriteRun(cfg.RunsDir, run, req.Map, req.Tone, ai, body); err != nil {
 		log.Printf("run log not written: %v", err)
 	} else {
 		log.Printf("wrote run log %s", path)
