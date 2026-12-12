@@ -258,7 +258,7 @@ func TestTalliesReconcile(t *testing.T) {
 						st.announce(float64(o.Claimed), rng)
 					case ShipAfter:
 						p0 := mean(perception)
-						st.ship(float64(o.Claimed), float64(o.Delivered))
+						st.ship(float64(o.Claimed), float64(o.Delivered), rng)
 						shipDP = mean(perception) - p0
 					}
 					st.Step(rng)

@@ -37,7 +37,7 @@ type Config struct {
 	MaxUSD   float64       // estimated spend for the server's lifetime, default $5
 }
 
-// Model output limits. A talk needs ~100 tokens and a post with 8 readers ~300.
+// Model output limits. A talk needs ~100 tokens and a post with the most readers (sim.ReadersMax) ~700.
 const (
 	maxTokens   = 1024
 	maxThought  = 200 // characters

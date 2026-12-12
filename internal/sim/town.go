@@ -1,8 +1,10 @@
 package sim
 
 import (
+	"cmp"
 	_ "embed"
 	"math/rand/v2"
+	"slices"
 	"strings"
 )
 
@@ -44,17 +46,26 @@ const (
 	ChildCount  = 20
 	AdultCount  = 60
 	ElderCount  = 20
-	ChildMinAge = 0
+	ChildMinAge = 5
 	AdultMinAge = 18
 	ElderMinAge = 65
 	ElderMaxAge = 94
 )
 
+// ageBands deals count blobs an age from lo to hi each; the counts add up to TownSize, and to
+// ChildCount, AdultCount and ElderCount. MODEL.md#ages
+var ageBands = [...]struct{ lo, hi, count int }{
+	{ChildMinAge, 9, 7}, {10, 14, 8}, {15, 17, 5},
+	{AdultMinAge, 24, 8}, {25, 34, 14}, {35, 44, 14}, {45, 54, 12}, {55, 64, 12},
+	{ElderMinAge, 69, 6}, {70, 74, 5}, {75, 79, 4}, {80, 84, 3}, {85, ElderMaxAge, 2},
+}
+
 // MODEL.md#families
 const (
 	FamilyCount       = 10
 	TwoParentFamilies = 7
-	ParentMinAgeGap   = 18
+	ParentMinAgeGap   = 18 // to the oldest child
+	ParentMaxAgeGap   = 45 // to the youngest child
 	FamilyBlobCount   = 37
 )
 
@@ -99,18 +110,28 @@ const persuasiveness = 2 // index into Categories
 
 // MODEL.md#homes
 const (
-	TwoPersonHomes = 20
-	OnePersonHomes = 23
+	TwoPersonHomes = 24
+	OnePersonHomes = 15
 	HomeCount      = FamilyCount + TwoPersonHomes + OnePersonHomes
 )
 
 // MODEL.md#neighbourhoods
 const NeighbourhoodCount = 5
 
-// MODEL.md#starting-scores
+// Starting scores are survey answers, dealt by age band: each answer has a score and the percent
+// of each band that gave it. MODEL.md#starting-scores
 const (
-	StartPerception = 50
-	StartInterest   = 20
+	startBand2Age         = 35 // bands are under 35, 35–54 and 55 and over
+	startBand3Age         = 55
+	startPerceptionJitter = 6
+	startInterestJitter   = 3
+)
+
+var (
+	startPerceptionCentre = []int{80, 62, 50, 38, 20}
+	startPerceptionPct    = [3][]int{{19, 33, 9, 21, 18}, {7, 32, 15, 28, 18}, {4, 26, 18, 30, 22}}
+	startInterestCentre   = []int{45, 23, 12, 3}
+	startInterestPct      = [3][]int{{21, 45, 24, 10}, {16, 40, 32, 12}, {5, 42, 38, 15}}
 )
 
 // Blob is one townsperson. FamilyID is NoFamily (-1) when not in a family.
@@ -169,24 +190,21 @@ func NewTown(rng *rand.Rand) Town {
 	}
 
 	// 1. Ages.
-	groups := make([]int, 0, TownSize) // 0 child, 1 adult, 2 elder
-	for g, n := range []int{ChildCount, AdultCount, ElderCount} {
-		for range n {
-			groups = append(groups, g)
+	ages := make([]int, 0, TownSize)
+	for _, b := range ageBands {
+		for range b.count {
+			ages = append(ages, uniform(rng, b.lo, b.hi))
 		}
 	}
-	rng.Shuffle(len(groups), func(i, j int) { groups[i], groups[j] = groups[j], groups[i] })
+	shuffleInts(rng, ages)
 	var children, adults []int
-	for i, g := range groups {
-		switch g {
-		case 0:
-			blobs[i].Age = uniform(rng, ChildMinAge, AdultMinAge-1)
+	for i, age := range ages {
+		blobs[i].Age = age
+		switch {
+		case age < AdultMinAge:
 			children = append(children, i)
-		case 1:
-			blobs[i].Age = uniform(rng, AdultMinAge, ElderMinAge-1)
+		case age < ElderMinAge:
 			adults = append(adults, i)
-		default:
-			blobs[i].Age = uniform(rng, ElderMinAge, ElderMaxAge)
 		}
 	}
 
@@ -204,19 +222,18 @@ func NewTown(rng *rand.Rand) Town {
 	shuffleInts(rng, children)
 	shuffleInts(rng, adults)
 	families := make([]Family, FamilyCount)
-	nc, na := 0, 0
+	nc := 0
 	for f := range families {
-		fam := Family{ID: f, Children: children[nc : nc+childCounts[f]], Parents: adults[na : na+parentCounts[f]]}
+		fam := Family{ID: f, Children: children[nc : nc+childCounts[f]]}
 		nc += childCounts[f]
-		na += parentCounts[f]
-		oldest := 0
-		for _, c := range fam.Children {
-			oldest = max(oldest, blobs[c].Age)
-		}
-		for _, p := range fam.Parents {
-			for blobs[p].Age-oldest < ParentMinAgeGap {
-				blobs[p].Age = uniform(rng, AdultMinAge, ElderMinAge-1)
+		for range parentCounts[f] {
+			k := pickParent(blobs, adults, fam)
+			p := adults[k]
+			adults = slices.Delete(adults, k, k+1)
+			if lo, hi := parentAges(blobs, fam); blobs[p].Age < lo || blobs[p].Age > hi {
+				blobs[p].Age = uniform(rng, lo, hi) // no free adult fits: redraw this one's age
 			}
+			fam.Parents = append(fam.Parents, p)
 		}
 		for _, m := range members(fam) {
 			blobs[m].FamilyID = f
@@ -320,7 +337,7 @@ func NewTown(rng *rand.Rand) Town {
 		homes = append(homes, Home{ID: len(homes), FamilyID: f, Residents: members(families[f])})
 	}
 	var recluses, rest []int
-	for _, i := range loose { // remaining 58 are shuffled below, MODEL.md#homes
+	for _, i := range loose {
 		if special[i][TraitRecluse] {
 			recluses = append(recluses, i)
 		} else {
@@ -328,8 +345,11 @@ func NewTown(rng *rand.Rand) Town {
 		}
 	}
 	shuffleInts(rng, rest)
+	// Couples are near each other in age: sort those who live in pairs and pair neighbours.
+	paired := rest[:2*TwoPersonHomes]
+	slices.SortStableFunc(paired, func(i, j int) int { return cmp.Compare(blobs[i].Age, blobs[j].Age) })
 	for h := range TwoPersonHomes {
-		homes = append(homes, Home{ID: len(homes), FamilyID: NoFamily, Residents: []int{rest[2*h], rest[2*h+1]}})
+		homes = append(homes, Home{ID: len(homes), FamilyID: NoFamily, Residents: []int{paired[2*h], paired[2*h+1]}})
 	}
 	for _, i := range append(recluses, rest[2*TwoPersonHomes:]...) {
 		homes = append(homes, Home{ID: len(homes), FamilyID: NoFamily, Residents: []int{i}})
@@ -345,15 +365,78 @@ func NewTown(rng *rand.Rand) Town {
 	}
 
 	// 8. Starting scores and emotions, then names (MODEL.md#names; not in the order list, so last).
+	perception := dealScores(rng, blobs, startPerceptionCentre, startPerceptionPct, startPerceptionJitter)
+	interest := dealScores(rng, blobs, startInterestCentre, startInterestPct, startInterestJitter)
 	nameOrder := rng.Perm(len(names))
 	for i := range blobs {
-		blobs[i].Perception = StartPerception
-		blobs[i].Interest = StartInterest
+		blobs[i].Perception = perception[i]
+		blobs[i].Interest = interest[i]
 		blobs[i].Emotions = Emotions{Calm: StartCalm}
 		blobs[i].Name = names[nameOrder[i]]
 	}
 
 	return Town{Blobs: blobs, Families: families, Homes: homes}
+}
+
+// parentAges is the range of ages a parent of fam's children can have. MODEL.md#families
+func parentAges(blobs []Blob, fam Family) (lo, hi int) {
+	oldest, youngest := 0, AdultMinAge
+	for _, c := range fam.Children {
+		oldest, youngest = max(oldest, blobs[c].Age), min(youngest, blobs[c].Age)
+	}
+	return oldest + ParentMinAgeGap, min(ElderMinAge-1, youngest+ParentMaxAgeGap)
+}
+
+// pickParent is the index in free (shuffled adults) of fam's next parent: the first of the right
+// age, or for a second parent the one of the right age closest in age to the first. With nobody of
+// the right age it is the first one free. MODEL.md#families
+func pickParent(blobs []Blob, free []int, fam Family) int {
+	lo, hi := parentAges(blobs, fam)
+	best, bestGap := 0, -1
+	for k, i := range free {
+		age := blobs[i].Age
+		if age < lo || age > hi {
+			continue
+		}
+		if len(fam.Parents) == 0 {
+			return k
+		}
+		gap := age - blobs[fam.Parents[0]].Age
+		if gap = max(gap, -gap); bestGap < 0 || gap < bestGap {
+			best, bestGap = k, gap
+		}
+	}
+	return best
+}
+
+// dealScores deals every blob one answer's score from its age band's deck, so each band holds
+// exactly the surveyed mix: card j of n is the answer at percentile (2j+1)×50/n. Then each score
+// gets a uniform jitter. MODEL.md#starting-scores
+func dealScores(rng *rand.Rand, blobs []Blob, centre []int, pct [3][]int, jitter int) []int {
+	var bands [3][]int
+	for i, b := range blobs {
+		switch {
+		case b.Age < startBand2Age:
+			bands[0] = append(bands[0], i)
+		case b.Age < startBand3Age:
+			bands[1] = append(bands[1], i)
+		default:
+			bands[2] = append(bands[2], i)
+		}
+	}
+	out := make([]int, len(blobs))
+	for k, band := range bands {
+		shuffleInts(rng, band)
+		for j, i := range band {
+			answer, upTo := 0, pct[k][0]
+			for (2*j+1)*50 >= upTo*len(band) && answer < len(centre)-1 {
+				answer++
+				upTo += pct[k][answer]
+			}
+			out[i] = int(clampScore(float64(centre[answer] + uniform(rng, -jitter, jitter))))
+		}
+	}
+	return out
 }
 
 func members(f Family) []int {

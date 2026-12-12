@@ -3,6 +3,7 @@ package sim
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"slices"
 
 	"talkofthetown/internal/sim/citymap"
@@ -20,40 +21,39 @@ const (
 
 // MODEL.md#shipping
 const (
-	UnheardWeight   = 0.5
-	GapPerception   = 0.25
+	GapPerception   = 0.22
 	LossWeight      = 2.0
-	ShipInterest    = 0.30
+	KeptPromise     = 0.15 // perception per point of delivered, when the promise was kept
 	BrokenThreshold = 15
-	CredPerBroken   = 0.80
-	CredFloor       = 0.30
+	CredPerBroken   = 0.90
 )
 
-// ship applies MODEL.md#shipping for one story, and how it feels (MODEL.md#emotions).
-func (s *State) ship(claimed, delivered float64) {
+// ship applies MODEL.md#shipping for one story. Some of the blobs who heard of it try the product,
+// the interested ones likeliest, and from then on the town talks about what they found. It returns
+// the ids of those who tried it, ascending.
+func (s *State) ship(claimed, delivered float64, rng *rand.Rand) []int {
+	tried := []int{}
 	for i := range s.blobs {
 		b := &s.blobs[i]
-		h, w := claimed, UnheardWeight
-		if b.hasHeard {
-			h, w = b.heard, 1.0
+		b.expects, b.expected = b.hasHeard, b.heard
+		b.hasHeard, b.sources = false, map[int]bool{}
+		if !b.expects || rng.Float64() >= b.interest/100 {
+			continue
 		}
-		gap := delivered - h
-		loss := 1.0
-		if gap < 0 {
-			loss = LossWeight
-		}
-		p0, i0 := b.perception, b.interest
-		b.perception = clampScore(b.perception + w*GapPerception*loss*gap)
-		b.interest = clampScore(b.interest + ShipInterest*(delivered-b.interest))
-		m, rate := shipFeelings(gap, ire(s.Town.Blobs[i]), s.Broken)
-		blend(&b.feel, m, w*rate)
+		tried = append(tried, i)
+		p0 := b.perception
+		s.verdict(i, delivered, 1)
 		s.tally.shipDP += b.perception - p0
-		s.tally.company += b.interest - i0
+		b.heard, b.hasHeard, b.sources[CompanyID] = delivered, true, true
+		b.via, b.depth = CompanyID, 0
+		s.news(b, ShipSpark)
 	}
+	s.feed, s.shipped = s.feed[:0], true
 	if claimed-delivered > BrokenThreshold {
 		s.Broken++
 	}
-	s.Credibility = math.Max(CredFloor, math.Pow(CredPerBroken, float64(s.Broken)))
+	s.Credibility = math.Pow(CredPerBroken, float64(s.Broken))
+	return tried
 }
 
 // MomentLog is one announcement the player chose. It is announced at Round
@@ -70,6 +70,8 @@ type MomentLog struct {
 	ShippedRound int     `json:"shippedRound"` // round index the ship applied before; -1 if not shipped
 	Broken       bool    `json:"broken"`       // set when shipped and a broken promise
 	Credibility  float64 `json:"credibility"`  // town credibility after this ship (or current, if not shipped)
+	Reached      []int   `json:"reached"`      // ids of the blobs the company told itself, ascending
+	Tried        []int   `json:"tried"`        // ids of the blobs that tried it when it shipped, ascending
 }
 
 // Pending is the next moment the player must choose for.
@@ -101,11 +103,24 @@ func RunMap(mapName string, seed uint64, choices []string, brain Brain) (RunLog,
 	if err != nil {
 		return RunLog{}, err
 	}
-	g, err := mapGraph(mapName)
+	return RunConfig(Config{Map: mapName, Announcements: a, Brain: brain}, seed, choices)
+}
+
+// Config is what cmd/simlab can change about a run to see what it does. The game never does.
+type Config struct {
+	Map           string
+	Announcements content.Announcements
+	Brain         Brain
+	MuteGossip    bool // what blobs tell each other moves no perception
+}
+
+// RunConfig is RunMap with the parts of the game swapped out.
+func RunConfig(c Config, seed uint64, choices []string) (RunLog, error) {
+	g, err := mapGraph(c.Map)
 	if err != nil {
 		return RunLog{}, err
 	}
-	return run(a, g, seed, choices, brain)
+	return run(c, g, seed, choices)
 }
 
 func mapGraph(name string) (*nav.Graph, error) {
@@ -121,7 +136,8 @@ func mapGraph(name string) (*nav.Graph, error) {
 	}
 }
 
-func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, brain Brain) (RunLog, error) {
+func run(cfg Config, g *nav.Graph, seed uint64, choices []string) (RunLog, error) {
+	a := cfg.Announcements
 	if n := RunRounds / MomentEvery; len(a.Moments) != n {
 		return RunLog{}, fmt.Errorf("content has %d moments, want %d", len(a.Moments), n)
 	}
@@ -150,7 +166,8 @@ func run(a content.Announcements, g *nav.Graph, seed uint64, choices []string, b
 
 	rng := NewRNG(seed)
 	town := NewTown(rng)
-	st := NewState(town, brain)
+	st := NewState(town, cfg.Brain)
+	st.muteGossip = cfg.MuteGossip
 	// Movement has its own RNG, so it never shifts the social draws and
 	// does not depend on the choices (MODEL.md#movement-rng).
 	walk, err := newWalker(g, len(town.Blobs), NewMoveRNG(seed))
@@ -175,11 +192,11 @@ rounds:
 			o := opts[k]
 			reached = st.announce(float64(o.Claimed), rng)
 			log.Moments = append(log.Moments, MomentLog{ID: a.Moments[k].ID, Round: r, OptionID: o.ID,
-				Headline: o.Headline, Text: o.Text, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility})
+				Headline: o.Headline, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility, Reached: reached, Tried: []int{}})
 		case ShipAfter:
 			o, before := opts[k], st.Broken
-			st.ship(float64(o.Claimed), float64(o.Delivered))
 			m := &log.Moments[k]
+			m.Tried = st.ship(float64(o.Claimed), float64(o.Delivered), rng)
 			m.Shipped, m.ShippedRound, m.Broken, m.Credibility = true, r, st.Broken > before, st.Credibility
 		}
 		paths := walk.round(TicksPerRound) // MODEL.md#round-order: movement, then actions

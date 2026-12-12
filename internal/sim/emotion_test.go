@@ -97,7 +97,7 @@ func TestHearingSpreadsTheSpeakersFeelings(t *testing.T) {
 	}
 	// The town's credibility does not slow how feelings spread between blobs.
 	low := NewState(town, StubBrain{})
-	low.Credibility = CredFloor
+	low.Credibility = 0.5
 	low.hear(1, 0, 50, 50, ChannelTalk, st.blobs[0].feel)
 	if !near(low.blobs[1].feel[emoAnger], b.feel[emoAnger]) {
 		t.Fatalf("credibility changed anger: %v vs %v", low.blobs[1].feel[emoAnger], b.feel[emoAnger])
@@ -127,12 +127,14 @@ func TestShipFeelings(t *testing.T) {
 	}{
 		{"let down", 90, true, 90, 50, []int{emoAnger, emoSadness}, []int{emoJoy, emoTrust}},
 		{"pleased", 30, true, 30, 45, []int{emoJoy, emoTrust}, []int{emoAnger, emoSadness}},
-		{"unheard bold", 0, false, 90, 50, []int{emoAnger, emoSadness}, []int{emoJoy}},
+		{"as promised", 60, true, 60, 60, []int{emoJoy, emoTrust}, []int{emoAnger, emoSadness}},
+		{"heard a wilder version", 90, true, 60, 60, []int{emoAnger, emoSadness}, []int{emoJoy, emoTrust}},
+		{"unheard", 0, false, 90, 50, nil, []int{emoAnger, emoSadness, emoJoy, emoTrust}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
 			st.blobs[0].heard, st.blobs[0].hasHeard = c.heard, c.hasHeard
-			st.ship(c.claimed, c.shipped)
+			shipToAll(st, c.claimed, c.shipped)
 			f := st.blobs[0].feel
 			checkMix(t, c.name, f)
 			for _, k := range c.up {
@@ -146,15 +148,6 @@ func TestShipFeelings(t *testing.T) {
 				}
 			}
 		})
-	}
-	// A blob that never heard reacts at half weight.
-	heard := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
-	heard.blobs[0].heard, heard.blobs[0].hasHeard = 90, true
-	heard.ship(90, 50)
-	unheard := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
-	unheard.ship(90, 50)
-	if !near(unheard.blobs[0].feel[emoAnger]*2, heard.blobs[0].feel[emoAnger]) {
-		t.Errorf("unheard anger %v, heard %v; want half", unheard.blobs[0].feel[emoAnger], heard.blobs[0].feel[emoAnger])
 	}
 }
 
@@ -275,7 +268,7 @@ func measureRage(log RunLog) rageStats {
 	return st
 }
 
-// MODEL.md#check: broken bold promises leave an angry minority that holds a grudge; honest
+// MODEL.md#check: broken bold promises leave an angry minority that stays angry; honest
 // ones leave the town calm.
 func TestBrokenPromisesSpreadRage(t *testing.T) {
 	var b rageStats
@@ -300,24 +293,25 @@ func TestBrokenPromisesSpreadRage(t *testing.T) {
 	t.Logf("bold red per round 9–14: %.1f", b.redPerRound[9:15])
 	t.Logf("long red %.1f, top10 %.1f, ratio10 %.2f, avg9 %.1f, avg19 %.1f, skep/gull %.2f, angry pActive +%.3f, honest max red %v",
 		b.longRed, b.top10, b.ratio10, b.avg9, b.avg19, b.skepGull, b.angryActive, maxHonestRed)
-	redOK := true
-	for r := 9; r <= 14; r++ {
-		redOK = redOK && b.redPerRound[r] >= 15 && b.redPerRound[r] <= 30
+	meanRed := avg(b.redPerRound[9:15])
+	for r, x := range b.redPerRound[9:15] {
+		if x < 5 || x > 55 {
+			t.Errorf("round %d: %.1f blobs red, want some but not most", r+9, x)
+		}
 	}
-	// gap marks MODEL.md#check targets the spec constants do not meet yet, and no tuning of
-	// ShipFeelRate, ire or AngerCalmRate meets without breaking another (see the PR). They are logged,
-	// not asserted, until the model changes; the rest must hold.
+	// gap marks MODEL.md#check targets the model does not meet yet. They are logged, not asserted,
+	// until the model changes; the rest must hold.
 	for _, c := range []struct {
 		name string
 		ok   bool
 		gap  bool
 	}{
-		{"bold 15–30 blobs red in each of rounds 9–14", redOK, true},
+		{"bold 15–30 blobs red on average over rounds 9–14", meanRed >= 15 && meanRed <= 30, false},
 		{"≥10 blobs red 5+ rounds in a row", b.longRed >= 10, false},
-		{"round 10 top anger ≥ 2× average", b.ratio10 >= 2, true},
-		{"round 10 top anger ≥ 50%", b.top10 >= 50, true},
+		{"round 10 top anger ≥ 2× average", b.ratio10 >= 2, false},
+		{"round 10 top anger ≥ 50%", b.top10 >= 50, false},
 		{"round 19 average anger > round 9", b.avg19 > b.avg9, false},
-		{"skeptic anger ≥ 2× gullible", b.skepGull >= 2, true},
+		{"skeptic anger ≥ 2× gullible", b.skepGull >= 2, false},
 		{"angry pActive ≥ 0.10 above average", b.angryActive >= 0.10, true},
 		{"honest ≤ 5 red in any round", maxHonestRed <= 5, false},
 	} {
@@ -373,13 +367,13 @@ func TestShipFeelingsWorkedValues(t *testing.T) {
 	for _, c := range []struct {
 		tr    []Trait
 		anger float64
-	}{{[]Trait{TraitGullible}, 14}, {nil, 29}, {[]Trait{TraitSkeptic}, 47}} {
+	}{{[]Trait{TraitGullible}, 12.5}, {nil, 32}, {[]Trait{TraitSkeptic}, 66.7}} {
 		b := calmBlob(0)
 		b.Traits = c.tr
 		st := NewState(Town{Blobs: []Blob{b}}, StubBrain{})
 		st.blobs[0].feel = feelings{emoCalm: 50, emoSurprise: 50}
 		st.blobs[0].heard, st.blobs[0].hasHeard = 90, true
-		st.ship(90, 40)
+		shipToAll(st, 90, 40)
 		checkMix(t, "worked", st.blobs[0].feel)
 		if a := st.blobs[0].feel[emoAnger]; math.Abs(a-c.anger) > 0.6 {
 			t.Errorf("%v: anger %.1f, want %v", c.tr, a, c.anger)
@@ -387,17 +381,24 @@ func TestShipFeelingsWorkedValues(t *testing.T) {
 	}
 }
 
-// Each broken promise sharpens the next let-down, up to GrudgeCap.
-func TestGrudge(t *testing.T) {
-	anger := func(broken int) float64 {
-		st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
-		st.Broken = broken
-		st.blobs[0].heard, st.blobs[0].hasHeard = 60, true
-		st.ship(60, 50)
-		return st.blobs[0].feel[emoAnger]
+// MODEL.md#spreading: the angrier a blob, the less calmer news gets through.
+func TestAngerShutsOutCalmerNews(t *testing.T) {
+	angry := feelings{emoCalm: 40, emoJoy: 10, emoAnger: 50}
+	f := angry
+	stir(&f, newsFeelings(90), 0.6)
+	checkMix(t, "good news", f)
+	if !near(f[emoAnger], 50*(1-0.3)) || f[emoSurprise] <= 0 {
+		t.Errorf("good news at rate 0.6 should move someone 50%% angry by 0.3, left %v", f)
 	}
-	if !(anger(0) < anger(1) && anger(1) < anger(4)) || !near(anger(4), anger(8)) {
-		t.Errorf("anger by broken: 0 %.2f, 1 %.2f, 4 %.2f, 8 %.2f", anger(0), anger(1), anger(4), anger(8))
+	f = angry
+	stir(&f, feelings{emoAnger: 100}, 0.5)
+	checkMix(t, "bad news", f)
+	if !near(f[emoAnger], 75) {
+		t.Errorf("bad news left %v", f)
+	}
+	f = feelings{emoAnger: 100}
+	if stir(&f, newsFeelings(90), 0.9); f[emoAnger] != 100 {
+		t.Errorf("nothing calms pure rage but time, left %v", f)
 	}
 }
 
@@ -418,6 +419,7 @@ func TestIreScalesCaughtAnger(t *testing.T) {
 
 func TestAngerRaisesPActive(t *testing.T) {
 	st := NewState(Town{Blobs: []Blob{calmBlob(0)}}, StubBrain{})
+	st.blobs[0].spark = 1
 	base := st.pActive(0)
 	st.blobs[0].feel = feelings{emoAnger: 50, emoCalm: 50}
 	if got := st.pActive(0); !near(got, base+AngerActBoost/2) {
@@ -426,16 +428,5 @@ func TestAngerRaisesPActive(t *testing.T) {
 	st.blobs[0].feel = feelings{emoFear: 100}
 	if st.pActive(0) != base {
 		t.Error("only anger should raise pActive")
-	}
-}
-
-func TestSourRetellings(t *testing.T) {
-	if f := toldFeelings(calmOnly, 50, 1.0); f[emoAnger] != 0 {
-		t.Errorf("full credibility: anger %v, want 0", f[emoAnger])
-	}
-	f := toldFeelings(calmOnly, 50, 0.8)
-	checkMix(t, "sour", f)
-	if !near(f[emoAnger], 100*SourWeight*0.2) {
-		t.Errorf("credibility 0.8: anger %v, want %v", f[emoAnger], 100*SourWeight*0.2)
 	}
 }

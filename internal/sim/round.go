@@ -13,15 +13,32 @@ const (
 
 // MODEL.md#actions
 const (
-	SocQuiet          = 0.10
-	SocAverage        = 0.20
-	SocChatty         = 0.40
-	ActiveInterestW   = 0.40
+	SocQuiet          = 0.15
+	SocAverage        = 0.35
+	SocChatty         = 0.70
+	ActiveInterestW   = 0.42
 	ActivePerceptionW = 0.20
 	ActiveCap         = 0.90
-	NoPostAge         = 13 // under this age never posts
-	PostTeen          = 0.50
-	PostAdult         = 0.30 // adults and elders
+)
+
+// MODEL.md#novelty
+const (
+	NoveltyFloor = 0.08 // share of its talk a blob keeps when the news is old
+	NoveltyTau   = 1.9  // rounds for the rest to fade to 1/e
+	ShipSpark    = 0.58 // how fresh a ship is, next to an announcement's 1
+)
+
+// MODEL.md#posting
+const (
+	NoPostAge    = 13 // under this age never posts
+	PostTeen     = 0.50
+	PostYoung    = 0.36 // 18 to PostYoungAge-1
+	PostMiddle   = 0.28 // PostYoungAge to 64
+	PostElder    = 0.15
+	PostYoungAge = 35
+	PostQuiet    = 0.10 // × the age's chance, by socialness tag
+	PostAverage  = 0.20
+	PostChatty   = 1.80
 )
 
 // MODEL.md#partner-choice
@@ -29,38 +46,40 @@ const (
 	WeightSameHome  = 4.0
 	WeightSameHood  = 2.0
 	WeightSameShape = 1.5
+	WeightNearAge   = 3.0
+	NearAge         = 10 // years
 )
 
 // MODEL.md#trust
 const (
 	TrustMin          = 0.75
 	TrustMax          = 3.0
-	TrustSquareSame   = 2.0
+	TrustSquareSame   = 1.8
 	TrustSquareOther  = 0.80
-	TrustTriangleAge  = 10
-	TrustTriangleNear = 2.0
+	TrustTriangleNear = 1.6
 	TrustTriangleFar  = 0.75
 	TrustStarLeader   = 3.0
 	TrustStarSame     = 1.0
-	TrustStarOther    = 0.80
-	TrustTearSame     = 2.0
+	TrustStarOther    = 0.95
+	TrustTearSame     = 1.75
 	TrustTearOther    = 0.75
 	TrustCapsuleFam   = 3.0
-	TrustCapsuleOther = 0.80
+	TrustCapsuleOther = 0.92
 	TrustChildParent  = 2.0
 	TrustElder        = 1.2
 )
 
 // MODEL.md#influence
 const (
-	AlphaPerK    = 0.08
+	AlphaPerK    = 0.125
 	AlphaCap     = 0.50
 	CredSkeptic  = 0.6
 	CredGullible = 1.5
 	PersWeak     = 0.6
 	PersStrong   = 1.5
-	ChannelW     = 1.0 // in person and company
 	ChannelPostW = 0.5
+	InterestRate = 5.0  // a hearing moves interest this many times as far as perception
+	ToneBend     = 0.40 // how much stronger a blob puts its opinion than it holds it
 )
 
 // MODEL.md#repeat
@@ -72,16 +91,21 @@ const (
 
 // MODEL.md#social-media
 const (
-	PostReaders = 8
+	// A post reaches ReadersMin × fame × u^(-1/ReadersTail) readers, u uniform in (0, 1]: most posts
+	// reach a handful, a few reach a crowd.
+	ReadersMin    = 1.4
+	ReadersTail   = 1.15
+	ReadersMax    = 30
+	ReadersLeader = 2.0 // × a leader's fame
 	// ScrollChance is each blob's chance per round to scroll social media when it does not talk
-	// or post. MODEL.md#scrolling: about 8% of the town reads a post.
-	ScrollChance = 0.08
+	// or post. MODEL.md#scrolling
+	ScrollChance = 0.01
 )
 
 // MODEL.md#decay
 const (
-	DecayRate   = 0.03
-	DecayTarget = 10.0
+	DecayRate        = 0.11  // interest, toward where the blob started
+	PerceptionReturn = 0.034 // perception, toward where the blob started: half-life 20 rounds
 )
 
 // MODEL.md#announcements
@@ -92,8 +116,13 @@ func clampScore(x float64) float64 { return math.Max(0, math.Min(100, x)) }
 
 type blobState struct {
 	perception, interest float64
+	startP, startI       float64 // scores before the run
 	heard                float64
 	hasHeard             bool
+	expects              bool     // it heard of the product before the ship, and has not yet learned how it turned out
+	expected             float64  // what it heard
+	newsAt               int      // round of this blob's latest news: first hearing of the story, or its ship
+	spark                float64  // how fresh that news was, 0–1
 	feel                 feelings // MODEL.md#emotions
 	// sources is only looked up and counted, never iterated, so map order can't leak.
 	sources map[int]bool
@@ -103,9 +132,9 @@ type blobState struct {
 	via, depth int
 }
 
-// feedPost is one story as it appeared on social media this story cycle: who posted it, the
-// claim their readers get, and the tone and feelings that claim carries. ev, hop and heard are
-// the post's event index, hop and Heard, for the telemetry of a scroll that reads it.
+// feedPost is one post in the feed: who posted it, the claim their readers get, and the tone and
+// feelings that claim carries. ev, hop and heard are the post's event index, hop and Heard, for
+// the telemetry of a scroll that reads it.
 type feedPost struct {
 	from  int
 	claim float64
@@ -125,7 +154,9 @@ type State struct {
 	brain       Brain
 	blobs       []blobState
 	parentOf    map[[2]int]bool // {parent, child}; lookups only
-	feed        []feedPost      // posts this story cycle, oldest first; MODEL.md#scrolling
+	feed        []feedPost      // posts since the latest announcement or ship, oldest first; MODEL.md#scrolling
+	shipped     bool            // the current story has shipped
+	muteGossip  bool            // Config.MuteGossip
 	events      int             // events logged so far this run: the index of the next one
 	tally       roundTally      // the round in progress, from the announcement or ship before it
 	tallies     []roundTally    // one per round played, for Stats; no rule reads them
@@ -136,7 +167,8 @@ func NewState(t Town, brain Brain) *State {
 	s := &State{Town: t, Credibility: StartCredibility, brain: brain, parentOf: map[[2]int]bool{}}
 	s.blobs = make([]blobState, len(t.Blobs))
 	for i, b := range t.Blobs {
-		s.blobs[i] = blobState{perception: float64(b.Perception), interest: float64(b.Interest),
+		p, in := float64(b.Perception), float64(b.Interest)
+		s.blobs[i] = blobState{perception: p, interest: in, startP: p, startI: in,
 			feel: feelingsOf(b.Emotions), sources: map[int]bool{}}
 	}
 	for _, f := range t.Families {
@@ -150,17 +182,19 @@ func NewState(t Town, brain Brain) *State {
 }
 
 // announce resets heard/sources and makes the company's direct hearings,
-// per MODEL.md#announcements, and returns the blobs it reached, by id. Unexported: #15 owns the
-// announcement API. Leaders are reached without an rng draw; others draw once each, by id.
+// per MODEL.md#announcements. Unexported: #15 owns the announcement API.
+// Leaders are reached without an rng draw; others draw once each, by id. It
+// returns the ids of the blobs it reached, ascending.
 func (s *State) announce(claimed float64, rng *rand.Rand) []int {
+	s.shipped = false
 	for i := range s.blobs {
-		s.blobs[i].hasHeard, s.blobs[i].heard = false, 0
+		s.blobs[i].hasHeard, s.blobs[i].heard, s.blobs[i].expects = false, 0, false
 		s.blobs[i].sources = map[int]bool{}
 	}
 	// Old stories live on only in perception, interest and credibility, so their posts leave the
 	// feed at the same moment their claims leave the blobs' heads.
 	s.feed = s.feed[:0]
-	tone, feel := 50+claimed/2, newsFeelings(claimed)
+	tone, feel := claimTone(claimed), newsFeelings(claimed)
 	reached := []int{}
 	for i, b := range s.Town.Blobs {
 		if hasTrait(b, TraitLeader) || rng.Float64() < DirectReach {
@@ -195,18 +229,42 @@ func soc(b Blob) float64 {
 
 func (s *State) pActive(i int) float64 {
 	b := s.blobs[i]
-	return math.Min(ActiveCap, soc(s.Town.Blobs[i])+ActiveInterestW*b.interest/100+ActivePerceptionW*math.Abs(b.perception-50)/50+
+	keen := math.Min(ActiveCap, soc(s.Town.Blobs[i])+ActiveInterestW*b.interest/100+ActivePerceptionW*math.Abs(b.perception-50)/50+
 		AngerActBoost*b.feel[emoAnger]/100)
+	return keen * novelty(b.spark, s.Round-b.newsAt)
 }
 
-func pPost(age int) float64 {
+// novelty is how much of its talk a blob still has in it, rounds after news of freshness spark.
+// MODEL.md#novelty
+func novelty(spark float64, rounds int) float64 {
+	return NoveltyFloor + (1-NoveltyFloor)*spark*math.Exp(-float64(rounds)/NoveltyTau)
+}
+
+// pPost is the chance that blob b, when it acts, posts. MODEL.md#posting
+func pPost(b Blob) float64 {
+	p := PostElder
 	switch {
-	case age < NoPostAge:
+	case b.Age < NoPostAge:
 		return 0
-	case age < AdultMinAge:
-		return PostTeen
+	case b.Age < AdultMinAge:
+		p = PostTeen
+	case b.Age < PostYoungAge:
+		p = PostYoung
+	case b.Age < ElderMinAge:
+		p = PostMiddle
 	}
-	return PostAdult
+	switch {
+	case hasTrait(b, TraitQuiet):
+		return p * PostQuiet
+	case hasTrait(b, TraitChatty):
+		return p * PostChatty
+	}
+	return p * PostAverage
+}
+
+func nearAge(a, b Blob) bool {
+	d := a.Age - b.Age
+	return d <= NearAge && d >= -NearAge
 }
 
 func (s *State) trust(l, sp int) float64 {
@@ -221,8 +279,7 @@ func (s *State) trust(l, sp int) float64 {
 	case ShapeCircle:
 		t = 1.0
 	case ShapeTriangle:
-		d := L.Age - S.Age
-		t = pick(d <= TrustTriangleAge && d >= -TrustTriangleAge, TrustTriangleNear, TrustTriangleFar)
+		t = pick(nearAge(L, S), TrustTriangleNear, TrustTriangleFar)
 	case ShapeStar:
 		switch {
 		case S.Shape == L.Shape && hasTrait(S, TraitLeader):
@@ -288,20 +345,21 @@ func repeat(sources map[int]bool, sp int) float64 {
 	return 1.0
 }
 
-// kFeel is k from MODEL.md#influence without credibility, which is how hard a hearing moves
-// feelings (MODEL.md#emotions): a broken promise makes blobs doubt the company, not each other.
-func (s *State) kFeel(l, sp int, ch Channel) float64 {
-	return s.factors(l, sp, ch).kFeel()
-}
+// sway is k from MODEL.md#influence: how hard blob l takes a hearing. Only the company's own words
+// land softer once it has lost credibility.
+func (s *State) sway(l, sp int, ch Channel) float64 { return s.factors(l, sp, ch).k() }
 
 // factors fills the multipliers of k (MODEL.md#influence) for listener l hearing sp; hear fills
 // the rest.
 func (s *State) factors(l, sp int, ch Channel) hearFactors {
-	cw := ChannelW
-	if ch == ChannelPost {
-		cw = ChannelPostW
+	w := 1.0
+	switch {
+	case ch == ChannelPost:
+		w = ChannelPostW
+	case sp == CompanyID:
+		w = s.Credibility
 	}
-	return hearFactors{trust: s.trust(l, sp), cred: cred(s.Town.Blobs[l]), pers: s.pers(sp), channel: cw,
+	return hearFactors{trust: s.trust(l, sp), cred: cred(s.Town.Blobs[l]), pers: s.pers(sp), channel: w,
 		repeat: repeat(s.blobs[l].sources, sp)}
 }
 
@@ -309,19 +367,24 @@ func (s *State) factors(l, sp int, ch Channel) hearFactors {
 // hear used them. RunEvent logs them per listener; see its doc for how they rebuild a change.
 type hearFactors struct {
 	trust, cred, pers, channel, repeat float64
-	alpha                              float64
-	toneGap, claimGap                  float64 // tone − perception before, claim − interest before
+	alpha                              float64 // perception's step
+	rate                               float64 // interest's step
+	toneGap, claimGap                  float64 // tone − perception before, claimTone(claim) − interest before
 	capped                             bool    // AlphaPerK × k was above AlphaCap
+	judged                             bool    // the hearing also gave a verdict (MODEL.md#shipping)
 	dominant                           Emotion // the listener's strongest feeling after, if this hearing changed it
 }
 
-// kFeel is k without credibility, multiplied in the order the model has always used, so the
-// result is bit-for-bit what it was before the factors were recorded.
-func (h hearFactors) kFeel() float64 { return h.cred * h.pers * h.trust * h.channel * h.repeat }
+// k multiplies the factors in the order the model has always used, so the result is bit-for-bit
+// what it was before they were recorded.
+func (h hearFactors) k() float64 { return h.cred * h.pers * h.trust * h.repeat * h.channel }
 
-// round3 rounds a multiplier for the log. Alpha gets 4 places and gaps 1 (round1), which
+// round3 rounds a multiplier for the log. Alpha and Rate get 4 places and gaps 1 (round1), which
 // rebuilds the logged dp and di within 0.1.
 func round3(x float64) float64 { return math.Round(x*1000) / 1000 }
+
+// round4 rounds a step for the log.
+func round4(x float64) float64 { return math.Round(x*10000) / 10000 }
 
 // addHearing logs h for e's listener at index k of e.To, after those before it.
 func (e *RunEvent) addHearing(k int, h hearFactors) {
@@ -330,15 +393,22 @@ func (e *RunEvent) addHearing(k int, h hearFactors) {
 	e.Pers = append(e.Pers, round3(h.pers))
 	e.Channel = append(e.Channel, round3(h.channel))
 	e.Repeat = append(e.Repeat, round3(h.repeat))
-	e.Alpha = append(e.Alpha, math.Round(h.alpha*10000)/10000)
+	e.Alpha = append(e.Alpha, round4(h.alpha))
+	e.Rate = append(e.Rate, round4(h.rate))
 	e.ToneGap = append(e.ToneGap, round1(h.toneGap))
 	e.ClaimGap = append(e.ClaimGap, round1(h.claimGap))
-	// Capped and Dominant stay nil until some listener needs them, then fill in up to k.
+	// Capped, Judged and Dominant stay nil until some listener needs them, then fill in up to k.
 	if h.capped && e.Capped == nil {
 		e.Capped = make([]bool, k)
 	}
 	if e.Capped != nil {
 		e.Capped = append(e.Capped, h.capped)
+	}
+	if h.judged && e.Judged == nil {
+		e.Judged = make([]bool, k)
+	}
+	if e.Judged != nil {
+		e.Judged = append(e.Judged, h.judged)
 	}
 	if h.dominant != EmotionNone && e.Dominant == nil {
 		e.Dominant = make([]Emotion, k)
@@ -348,36 +418,84 @@ func (e *RunEvent) addHearing(k int, h hearFactors) {
 	}
 }
 
-// retellTone is T from MODEL.md#influence.
-func retellTone(tellerPerception, c float64) float64 {
-	return 0.5*tellerPerception + 0.5*(50+c/2)
+// claimTone is how good a claim of strength c sounds on its own. MODEL.md#influence
+func claimTone(c float64) float64 { return 50 + c/2 }
+
+// retellTone is T from MODEL.md#influence: the teller's own opinion, put more strongly than it is
+// held.
+func retellTone(perception float64) float64 {
+	return clampScore(perception + ToneBend*(perception-50))
 }
 
 // hear applies one hearing (MODEL.md#influence) to listener l, and spreads the feelings it
 // carries (MODEL.md#emotions). Feelings never change a score. It reports why the scores moved.
 func (s *State) hear(l, sp int, c, tone float64, ch Channel, feel feelings) hearFactors {
 	h := s.factors(l, sp, ch)
-	kf := h.kFeel()
-	raw := AlphaPerK * (kf * s.Credibility)
-	alpha := math.Min(AlphaCap, raw)
+	k := h.k()
 	b := &s.blobs[l]
-	h.alpha, h.toneGap, h.claimGap, h.capped = alpha, tone-b.perception, c-b.interest, raw > AlphaCap
-	b.interest = clampScore(b.interest + alpha*(c-b.interest))
-	b.perception = clampScore(b.perception + alpha*(tone-b.perception))
-	was := dominant(b.feel)
-	blend(&b.feel, feel, math.Min(FeelCap, FeelRate*kf*arousal(feel)*math.Pow(ire(s.Town.Blobs[l]), feel[emoAnger]/100)))
+	before, was := b.perception, dominant(b.feel)
+	raw := AlphaPerK * k
+	h.alpha, h.capped, h.toneGap = math.Min(AlphaCap, raw), raw > AlphaCap, tone-b.perception
+	b.perception = clampScore(b.perception + h.alpha*(tone-b.perception))
+	if b.expects {
+		h.judged = true
+		s.verdict(l, c, math.Min(1, k))
+	}
+	if s.muteGossip && sp != CompanyID {
+		b.perception = before
+	}
+	stir(&b.feel, feel, math.Min(FeelCap, FeelRate*k*arousal(feel)*math.Pow(ire(s.Town.Blobs[l]), feel[emoAnger]/100)))
 	if now := dominant(b.feel); now != was {
 		h.dominant = now
 	}
 	if !b.hasHeard {
 		b.heard, b.hasHeard = c, true
+		// A company that cries wolf gets less attention.
+		s.news(b, pick(s.shipped, ShipSpark, (1+s.Credibility)/2))
 	} else {
 		n := float64(len(b.sources))
 		b.heard = (b.heard*n + c) / (n + 1)
 	}
+	// Interest follows how exciting it sounds, but old news, and news of a company nobody believes,
+	// stirs less.
+	rate := InterestRate * AlphaPerK * k * novelty(b.spark, s.Round-b.newsAt)
+	if sp != CompanyID {
+		rate *= s.Credibility // already in the company's k
+	}
+	h.rate, h.claimGap = math.Min(AlphaCap, rate), claimTone(c)-b.interest
+	b.interest = clampScore(b.interest + h.rate*h.claimGap)
 	b.sources[sp] = true
 	return h
 }
+
+// news gives blob b news of freshness spark, unless what it already has is fresher.
+func (s *State) news(b *blobState, spark float64) {
+	if novelty(b.spark, s.Round-b.newsAt) < novelty(spark, 0) {
+		b.newsAt, b.spark = s.Round, spark
+	}
+}
+
+// verdict is blob i learning that the product is worth got, judged against what it expected. It
+// moves the blob by weight: 1 for trying the product itself. MODEL.md#shipping
+func (s *State) verdict(i int, got, weight float64) {
+	b := &s.blobs[i]
+	b.expects = false
+	gap, hard := got-b.expected, ire(s.Town.Blobs[i])
+	dp := GapPerception * gap
+	if gap < 0 {
+		dp *= LossWeight * hard
+	}
+	if kept(gap) {
+		dp += KeptPromise * got
+	}
+	b.perception = clampScore(b.perception + weight*dp)
+	m, rate := shipFeelings(gap, got, hard)
+	blend(&b.feel, m, weight*rate)
+}
+
+// kept reports whether a blob counts a promise as kept, where gap is what shipped minus what it
+// expected.
+func kept(gap float64) bool { return gap >= -BrokenThreshold }
 
 func (s *State) partner(a int, rng *rand.Rand) int {
 	A := s.Town.Blobs[a]
@@ -389,7 +507,8 @@ func (s *State) partner(a int, rng *rand.Rand) int {
 		}
 		w[i] = pick(A.HomeID == B.HomeID, WeightSameHome, 1) *
 			pick(A.NeighbourhoodID == B.NeighbourhoodID, WeightSameHood, 1) *
-			pick(A.Shape == B.Shape, WeightSameShape, 1)
+			pick(A.Shape == B.Shape, WeightSameShape, 1) *
+			pick(nearAge(A, B), WeightNearAge, 1)
 		total += w[i]
 	}
 	if total == 0 {
@@ -410,7 +529,14 @@ func (s *State) partner(a int, rng *rand.Rand) int {
 	return last // float round-off guard
 }
 
-// readers draws PostReaders distinct blobs other than sp, uniformly (partial Fisher–Yates).
+// audience draws how many readers a post by sp gets. MODEL.md#social-media
+func (s *State) audience(sp int, rng *rand.Rand) int {
+	fame := s.pers(sp) * pick(hasTrait(s.Town.Blobs[sp], TraitLeader), ReadersLeader, 1)
+	n := ReadersMin * fame * math.Pow(1-rng.Float64(), -1/ReadersTail)
+	return max(1, int(math.Min(ReadersMax, n)))
+}
+
+// readers draws a post's audience: distinct blobs other than sp, uniformly (partial Fisher–Yates).
 func (s *State) readers(sp int, rng *rand.Rand) []int {
 	pool := make([]int, 0, len(s.Town.Blobs)-1)
 	for i := range s.Town.Blobs {
@@ -418,7 +544,7 @@ func (s *State) readers(sp int, rng *rand.Rand) []int {
 			pool = append(pool, i)
 		}
 	}
-	n := min(PostReaders, len(pool))
+	n := min(s.audience(sp, rng), len(pool))
 	for i := range n {
 		j := i + rng.IntN(len(pool)-i)
 		pool[i], pool[j] = pool[j], pool[i]
@@ -437,18 +563,20 @@ func (s *State) readers(sp int, rng *rand.Rand) []int {
 //
 // Src and Hop trace the story back to the company. The speaker of a talk or post retells the
 // story it first heard this story cycle, so Src is the event it first heard it in (a scroll, a
-// talk or a post it was a listener of), or -1 when the company told it directly (Round.Company),
-// and Hop is 1 more than that event's hop (the company counts as 0). A scroll's Src is the post
+// talk or a post it was a listener of), or -1 when the company told it directly (Round.Company)
+// or it tried the shipped product (MomentLog.Tried), and Hop is 1 more than that event's hop (the company counts as 0). A scroll's Src is the post
 // it read, and it has that post's Hop, Claim and Heard: the reader is one more listener of it.
 // Src is always earlier than the event itself and in the same story cycle; Hop is at least 1.
 //
 // Trust through Dominant say why each listener's scores moved (for a scroll, the reader, From):
-// the factors of MODEL.md#influence, one entry per To, same order, like DP and DI. With the
-// round's Credibility, k = Trust × Cred × Pers × Channel × Repeat × Credibility and
-// Alpha = min(AlphaCap, AlphaPerK × k); then DP = Alpha × ToneGap and DI = Alpha × ClaimGap
-// (never clamped: tone and claim lie in 0–100). It is a capped product, so no split of a change
-// into additive parts is exact. Multipliers are rounded to 0.001, Alpha to 0.0001 and the gaps
-// to 0.1, which rebuilds the logged DP and DI within 0.1.
+// the factors of MODEL.md#influence, one entry per To, same order, like DP and DI.
+// k = Trust × Cred × Pers × Channel × Repeat and Alpha = min(AlphaCap, AlphaPerK × k); then
+// DP = Alpha × ToneGap, except where Judged (the hearing also gave a verdict on a shipped
+// product, MODEL.md#shipping) or under Config.MuteGossip. Rate is interest's step, which also
+// weighs how fresh the news is and the company's credibility, and DI = Rate × ClaimGap (never
+// clamped: tone and claim lie in 0–100). It is a capped product, so no split of a change into
+// additive parts is exact. Multipliers are rounded to 0.001, Alpha and Rate to 0.0001 and the
+// gaps to 0.1, which rebuilds the logged DP and DI within 0.1.
 //
 // Heard, Src, Hop and the factors are missing from logs before RunLog.Version 1.
 type RunEvent struct {
@@ -465,13 +593,17 @@ type RunEvent struct {
 	Trust    []float64 `json:"tr,omitempty"`      // MODEL.md#trust, listener in speaker
 	Cred     []float64 `json:"cr,omitempty"`      // listener credulity
 	Pers     []float64 `json:"pe,omitempty"`      // speaker persuasiveness
-	Channel  []float64 `json:"ch,omitempty"`      // ChannelW in person, ChannelPostW on social media
+	Channel  []float64 `json:"ch,omitempty"`      // 1 in person, ChannelPostW on social media
 	Repeat   []float64 `json:"re,omitempty"`      // MODEL.md#repeat
-	Alpha    []float64 `json:"a,omitempty"`       // fraction of the way the scores moved
+	Alpha    []float64 `json:"a,omitempty"`       // fraction of the way perception moved
+	Rate     []float64 `json:"ir,omitempty"`      // fraction of the way interest moved
 	ToneGap  []float64 `json:"gp,omitempty"`      // tone − the listener's perception before
-	ClaimGap []float64 `json:"gi,omitempty"`      // claim − the listener's interest before
+	ClaimGap []float64 `json:"gi,omitempty"`      // claimTone(claim) − the listener's interest before
 	// Capped is true where AlphaPerK × k was above AlphaCap; absent when no listener was capped.
 	Capped []bool `json:"x,omitempty"`
+	// Judged is true where the hearing also gave the listener's verdict on a shipped product;
+	// absent when no listener's did.
+	Judged []bool `json:"v,omitempty"`
 	// Dominant is the listener's strongest feeling after, where this hearing changed it, and ""
 	// where it did not; absent when no listener's changed.
 	Dominant []Emotion `json:"de,omitempty"`
@@ -492,8 +624,8 @@ type Round struct {
 	AvgInterest   float64    `json:"avgInterest"`
 	Paths         [][]int    `json:"paths"` // paths[b][k] = blob b's node after k ticks; k = 0 is where the round starts
 	// Credibility is the company's credibility (MODEL.md#run-state) in every hearing this round,
-	// the company's own included, rounded to 0.001: only a ship changes it, and a ship comes
-	// before the round's hearings. It is the last factor of k; see RunEvent.
+	// rounded to 0.001: only a ship changes it, and a ship comes before the round's hearings. It
+	// is part of the company's own k and of every hearing's interest Rate; see RunEvent.
 	Credibility float64 `json:"cy" ts:"optional"`
 	// Company is the blobs the company told directly, by id, on a round that opens with an
 	// announcement (MODEL.md#announcements); absent otherwise.
@@ -529,14 +661,14 @@ func NewRunLog(seed uint64, t Town) RunLog {
 
 func round1(x float64) float64 { return math.Round(x*10) / 10 }
 
-// Step plays one round: actions by id, then decay, then records scores.
+// Step plays one round: actions in a shuffled order, then decay, then records scores.
 // Announce, ship and movement run before Step, per MODEL.md#round-order;
 // Step is social only and leaves Paths empty for the caller to fill.
 func (s *State) Step(rng *rand.Rand) Round {
 	r := Round{Index: s.Round, Events: []RunEvent{}, Emotions: newEmotionLog(len(s.blobs)), Paths: [][]int{},
 		Credibility: round3(s.Credibility)}
-	for i, B := range s.Town.Blobs {
-		acted := s.act(i, B, &r, rng)
+	for _, i := range rng.Perm(len(s.Town.Blobs)) {
+		acted := s.act(i, s.Town.Blobs[i], &r, rng)
 		// A blob that did nothing this round may scroll social media instead. MODEL.md#scrolling.
 		if !acted && rng.Float64() < ScrollChance {
 			s.scroll(i, &r, rng)
@@ -546,7 +678,8 @@ func (s *State) Step(rng *rand.Rand) Round {
 	for i := range s.blobs {
 		b := &s.blobs[i]
 		i0 := b.interest
-		b.interest = clampScore(b.interest + DecayRate*(DecayTarget-b.interest))
+		b.interest = clampScore(b.interest + DecayRate*(b.startI-b.interest))
+		b.perception = clampScore(b.perception + PerceptionReturn*(b.startP-b.perception))
 		calmDown(&b.feel)
 		s.tally.decay += b.interest - i0
 		s.tally.addFeel(b.feel)
@@ -565,16 +698,17 @@ func (s *State) Step(rng *rand.Rand) Round {
 	return r
 }
 
-// act gives blob i its turn and reports whether it talked or posted. A blob that has heard
-// nothing, or that draws idle, or that finds nobody to talk to, does not act and may scroll.
+// act gives blob i its turn and reports whether it took it. A blob that has heard nothing, or that
+// draws idle, or that finds nobody to talk to, does not act and may scroll.
 func (s *State) act(i int, B Blob, r *Round, rng *rand.Rand) bool {
 	b := s.blobs[i]
 	if !b.hasHeard || rng.Float64() >= s.pActive(i) {
 		return false
 	}
-	posting := hasTrait(B, TraitRecluse)
-	if !posting && B.Age >= NoPostAge {
-		posting = rng.Float64() < pPost(B.Age)
+	posting := rng.Float64() < pPost(B)
+	if !posting && hasTrait(B, TraitRecluse) {
+		s.scroll(i, r, rng) // never talks in person: reads instead
+		return true
 	}
 	ch, to := ChannelTalk, []int{}
 	if posting {
@@ -591,8 +725,8 @@ func (s *State) act(i int, B Blob, r *Round, rng *rand.Rand) bool {
 	if !posting {
 		listener = to[0]
 	}
-	c := s.brain.Retell(Retelling{Teller: i, Listener: listener, TellerPerception: b.perception, Heard: b.heard, Channel: ch}).Strength
-	tone, feel := retellTone(b.perception, c), toldFeelings(b.feel, c, s.Credibility)
+	c := s.brain.Retell(Retelling{Teller: i, Listener: listener, TellerTraits: B.Traits, Heard: b.heard, Channel: ch}).Strength
+	tone, feel := retellTone(b.perception), toldFeelings(b.feel, c)
 	e := RunEvent{From: i, To: to, Post: posting, Claim: round1(c), Heard: round1(b.heard), Src: b.via,
 		Hop: b.depth + 1, DP: []float64{}, DI: []float64{}, Replies: []string{}}
 	for k, l := range to {

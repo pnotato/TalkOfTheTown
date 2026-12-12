@@ -95,6 +95,8 @@ export interface MomentLog {
   shippedRound: number;
   broken: boolean;
   credibility: number;
+  reached: number[];
+  tried: number[];
 }
 
 export interface Pending {
@@ -136,9 +138,11 @@ export interface RunEvent {
   ch?: number[];
   re?: number[];
   a?: number[];
+  ir?: number[];
   gp?: number[];
   gi?: number[];
   x?: boolean[];
+  v?: boolean[];
   de?: Emotion[];
   w: string;
   t: string;

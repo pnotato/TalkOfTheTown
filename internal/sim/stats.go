@@ -65,7 +65,7 @@ type MomentStats struct {
 type RoundStats struct {
 	Gain    float64 `json:"gain"`    // from hearing other blobs: talks, posts, scrolls
 	Company float64 `json:"company"` // from the company: its announcement's hearings, or the ship
-	Decay   float64 `json:"decay"`   // from decay toward DecayTarget (MODEL.md#decay); positive below it
+	Decay   float64 `json:"decay"`   // from decay toward each blob's starting interest (MODEL.md#decay); positive below it
 	// DecayShare is interest lost to decay as a percent of that loss plus the interest gained
 	// from blobs' hearings: 100 × L / (L + G), where L = max(0, −Decay) and G = max(0, Gain). It
 	// is 0 when both are 0. The company's part is left out: it is the player's move, not the

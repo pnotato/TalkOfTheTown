@@ -24,8 +24,8 @@ Master document for blob properties and interactions. Every rule is either cited
 - `shape`: culture. Sets who the blob trusts most. See Shape.
 - `age`: a number, distributed to match Canada. See Age.
 - `traits`: personality tags. See Traits.
-- `perception`: 0–100. What the blob thinks of the company. Starts at 50 *(design)*.
-- `interest`: 0–100. How much the blob cares. Starts at 20 *(design)*.
+- `perception`: 0–100. What the blob thinks of the company. Starting scores follow a Canadian poll about AI, averaging about 48 [49].
+- `interest`: 0–100. How much the blob cares. Starts at about 21 on average [49].
 - `emotions`: how the blob feels, as shares in percent that add up to 100: calm, joy, trust, surprise, fear, sadness and anger. Starts all calm *(design)*. The blob's colour and face show its biggest share. Skeptics anger more at a let-down, anger builds with each broken promise and fades slowly, and angry blobs talk more *(design)*. See [MODEL.md](./MODEL.md#emotions).
 
 No win or lose. Aim for both scores high by the end.
@@ -36,7 +36,7 @@ Perception and interest are separate. People share things they don't believe, so
 
 | Group | Ages | Share |
 |---|---|---|
-| Child | 0–17 | ~20% |
+| Child | 5–17 | ~20% |
 | Adult | 18–64 | ~60% |
 | Elder | 65+ | ~20% |
 
@@ -69,7 +69,7 @@ The inspector separates these roles and statuses from the six personality tags a
   - Families share a shape. Tags are rolled per blob: personality is only ~40% inherited [16].
   - Children trust their parents most [4], [5].
 - **Family-oriented:** the existing `family-oriented` tag is shown with special tags, not personality tags. A family link supplies the more specific Parent / Child role.
-- **Recluse:** stays home. No in-person talking; social media only. Not more skeptical: loneliness links to *more* conspiracy belief [17].
+- **Recluse:** stays home. No in-person talking; social media only, mostly reading it. Not more skeptical: loneliness links to *more* conspiracy belief [17].
 - **Leader:** 1 per shape. Stays a leader. `charismatic`. Shares news from outlets with their shape. Real opinion leaders are local and several, not one for the whole town [18].
 
 ## Shape
@@ -93,7 +93,7 @@ Each round a blob talks, posts, scrolls social media, or idles.
 
 **Reading social media**
 - A blob who is not talking or posting may scroll the social feed *(design)*. Under-13s and recluses read this way.
-- Incremental scroll chance comes from the same social media share as a post's audience (see [MODEL.md](./MODEL.md#scrolling)).
+- A few posts reach a crowd and most reach a handful (see [MODEL.md](./MODEL.md#social-media)).
 
 **Hearing about the company**
 - How much it moves the listener's scores depends on the listener's credulity, the speaker's persuasiveness, and the listener's trust in the speaker (shape, family) [12], [21].
@@ -102,7 +102,9 @@ Each round a blob talks, posts, scrolls social media, or idles.
 
 **Passing it on**
 - Chance to share = socialness + interest, not perception [1], [2].
-- Retellings drift: details drop, the striking parts grow, and the story bends to fit the teller [27].
+- Retellings drift: the story bends to fit the teller [27]. Gullible blobs blow it up, skeptics play it down *(design)*.
+- Gossip carries the teller's opinion, good or bad *(design)*.
+- News gets old: a blob talks most just after hearing it, and again when the product ships *(design)*.
 - Bridges between shapes (border blobs, mixed neighbours) carry news between groups [28].
 
 **Feeling it**
@@ -112,11 +114,12 @@ Each round a blob talks, posts, scrolls social media, or idles.
 - A small let-down disappoints; a big one enrages *(design)*.
 
 **When the product ships**
-- Perception moves by the gap between what was claimed and what was delivered [29].
+- The blobs most interested try the product; the rest learn how it turned out by word of mouth *(design)*.
+- Perception moves by the gap between what a blob heard and what it learns was delivered [29].
 - Blobs at the extremes (very happy or very angry) talk the most [30].
 - Losses hit harder than gains [31].
 - A debunked claim never fully wears off [32].
-- Each broken promise makes the next claim land worse [33], [34].
+- Each broken promise makes the next claim land worse, and get less attention [33], [34].
 
 ## References
 
@@ -211,3 +214,13 @@ Each round a blob talks, posts, scrolls social media, or idles.
 [45] B. Rimé, "Emotion elicits the social sharing of emotion: Theory and empirical review," *Emotion Rev.*, vol. 1, no. 1, pp. 60–85, Jan. 2009, doi: 10.1177/1754073908097189.
 
 [46] P. Verduyn and S. Lavrijsen, "Which emotions last longest and why: The role of event importance and rumination," *Motivation Emotion*, vol. 39, no. 1, pp. 119–127, 2015.
+
+[47] Statistics Canada, "Population estimates on July 1, by age and gender," Table 17-10-0005-01. [Online]. Available: https://www150.statcan.gc.ca/n1/tbl/csv/17100005-eng.zip
+
+[48] Statistics Canada, "2021 Census of Population" (households and families), *The Daily*, Jul. 13, 2022. [Online]. Available: https://www150.statcan.gc.ca/n1/daily-quotidien/220713/dq220713a-eng.htm
+
+[49] Research Co., survey of 1,001 adults in Canada on artificial intelligence, data tables, Sep. 2025. [Online]. Available: https://researchco.ca/wp-content/uploads/2025/09/Tables_Artificial_CAN_11Sep2025.pdf
+
+[50] D. Mistry *et al.*, "Inferring high-resolution human mixing patterns for disease modeling," *Nat. Commun.*, vol. 12, Art. no. 323, 2021. Data: https://github.com/mobs-lab/mixing-patterns
+
+[51] Centre d'études sur les médias, Université Laval, *Digital News Report* Canada 2025, booklet on engagement. [Online]. Available: https://www.cem.ulaval.ca/wp-content/uploads/2026/04/dnr_fascicule-engagement-2025.pdf

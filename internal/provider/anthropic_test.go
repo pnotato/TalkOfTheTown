@@ -306,6 +306,34 @@ func TestSceneText(t *testing.T) {
 	}
 }
 
+// After a ship, a speaker who has heard nothing about the product since has tried it.
+func TestSceneTextProductSource(t *testing.T) {
+	s := talkScene()
+	s.Story.Shipped = true
+	s.Source = sim.Source{Product: true, From: s.Company, Round: 8}
+	if text := sceneText(s); !strings.Contains(text, "Bob Pickle has tried what actually shipped.") {
+		t.Errorf("scene text lacks the product:\n%s", text)
+	}
+}
+
+// A talk may be drawn as a call, and after the ship a small telling is the truth.
+func TestPromptWording(t *testing.T) {
+	text := systemPrompt + sceneText(talkScene())
+	for _, tool := range toolSchemas {
+		text += tool.description
+	}
+	for _, w := range []string{"in person", "in-person"} {
+		if strings.Contains(text, w) {
+			t.Errorf("the prompt says %q", w)
+		}
+	}
+	for _, w := range []string{"Before the feature ships: if", "After it ships: compare with what shipped"} {
+		if !strings.Contains(systemPrompt, w) {
+			t.Errorf("the prompt lacks %q", w)
+		}
+	}
+}
+
 func TestClip(t *testing.T) {
 	if got := clip("  héllo wörld  ", 7); got != "héllo…" {
 		t.Fatalf("clip = %q", got)

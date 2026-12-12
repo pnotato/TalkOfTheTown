@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -142,13 +143,21 @@ func TestNarrateChainsWords(t *testing.T) {
 	if err := Narrate(context.Background(), &l, v); err != nil {
 		t.Fatal(err)
 	}
-	company, chained := 0, 0
+	company, product, chained := 0, 0, 0
 	for i, s := range v.scenes {
 		switch {
 		case s.Source.Company:
 			company++
 			if !strings.Contains(s.Source.Words, s.Story.Headline) {
 				t.Fatalf("round %d: company source %q lacks the headline", s.Round, s.Source.Words)
+			}
+		case s.Source.Product:
+			product++
+			if !s.Story.Shipped || s.Source.Words != "" {
+				t.Fatalf("round %d: product source %+v, shipped %v", s.Round, s.Source, s.Story.Shipped)
+			}
+			if tried := l.Moments[s.Round/MomentEvery].Tried; !slices.Contains(tried, s.Speaker.ID) {
+				t.Fatalf("round %d: %s speaks of a product only %v tried", s.Round, s.Speaker.Name, tried)
 			}
 		case !v.early[i]:
 			t.Fatalf("round %d %s by %s: source words %q were never written (narrated out of order?)",
@@ -157,8 +166,8 @@ func TestNarrateChainsWords(t *testing.T) {
 			chained++
 		}
 	}
-	if company == 0 || chained == 0 {
-		t.Fatalf("want both company and blob sources, got %d and %d", company, chained)
+	if company == 0 || product == 0 || chained == 0 {
+		t.Fatalf("want company, product and blob sources, got %d, %d and %d", company, product, chained)
 	}
 }
 
@@ -175,9 +184,9 @@ func TestNarrateScenesMatchTheSim(t *testing.T) {
 		if len(s.Hearers) == 0 {
 			t.Fatalf("round %d %s: no hearers", s.Round, s.Kind)
 		}
-		want := map[SceneKind]int{SceneTalk: 1, ScenePost: PostReaders, SceneScroll: 1}[s.Kind]
-		if len(s.Hearers) != want {
-			t.Fatalf("round %d %s: %d hearers, want %d", s.Round, s.Kind, len(s.Hearers), want)
+		most := map[SceneKind]int{SceneTalk: 1, ScenePost: ReadersMax, SceneScroll: 1}[s.Kind]
+		if len(s.Hearers) > most {
+			t.Fatalf("round %d %s: %d hearers, want at most %d", s.Round, s.Kind, len(s.Hearers), most)
 		}
 		shipped := s.Round%MomentEvery >= ShipAfter
 		if s.Story.Shipped != shipped {

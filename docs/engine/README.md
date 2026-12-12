@@ -16,7 +16,8 @@ Each round runs the same three steps, in this order
 
 1. **Announce or ship.** On rounds 0, 10, 20, 30 and 40 the company announces
    the story the player picked. Eight rounds later (8, 18, ...) the feature
-   ships and blobs compare it with what they heard.
+   ships: some blobs try it and compare it with what they heard, and tell
+   the rest.
 2. **Movement: 10 ticks.** Every blob takes up to 10 steps round the city.
    Each step is one edge of the walk graph (at most 1.95 units) or standing
    still. Blobs walk to a goal, wait there a while, then pick another goal.

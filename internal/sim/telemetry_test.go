@@ -13,9 +13,10 @@ func TestHearFactors(t *testing.T) {
 	ada := Blob{ID: 0, Shape: ShapeSquare, Age: 40, Traits: []Trait{TraitCharismatic}, FamilyID: NoFamily, HomeID: 0, NeighbourhoodID: 0}
 	bo := Blob{ID: 1, Shape: ShapeSquare, Age: 30, Traits: []Trait{TraitGullible}, FamilyID: NoFamily, HomeID: 1, NeighbourhoodID: 1}
 	st := NewState(Town{Blobs: []Blob{ada, bo}}, StubBrain{})
-	st.blobs[0] = blobState{perception: 60, interest: 40, heard: 90, hasHeard: true, sources: map[int]bool{-1: true}}
-	st.blobs[1] = blobState{perception: 50, interest: 20, heard: 88, hasHeard: true, sources: map[int]bool{7: true}}
-	h := st.hear(1, 0, 94, 78.5, ChannelTalk, calmOnly)
+	st.Round = 3
+	st.blobs[0] = blobState{perception: 60, interest: 40, heard: 90, hasHeard: true, newsAt: 1, spark: 1, sources: map[int]bool{-1: true}}
+	st.blobs[1] = blobState{perception: 50, interest: 20, heard: 88, hasHeard: true, newsAt: 2, spark: 1, sources: map[int]bool{7: true}}
+	h := st.hear(1, 0, 90, 64, ChannelTalk, calmOnly)
 	for _, c := range []struct {
 		name      string
 		got, want float64
@@ -23,20 +24,22 @@ func TestHearFactors(t *testing.T) {
 		{"trust", h.trust, TrustSquareSame},
 		{"cred", h.cred, CredGullible},
 		{"pers", h.pers, PersStrong},
-		{"channel", h.channel, ChannelW},
+		{"channel", h.channel, 1},
 		{"repeat", h.repeat, 1},
-		{"alpha", h.alpha, 0.36},
-		{"tone gap", h.toneGap, 28.5},
-		{"claim gap", h.claimGap, 74},
-		{"interest", st.blobs[1].interest, 46.64},
-		{"perception", st.blobs[1].perception, 60.26},
+		{"k", h.k(), 4.05},
+		{"alpha", h.alpha, AlphaCap},
+		{"rate", h.rate, AlphaCap},
+		{"tone gap", h.toneGap, 14},
+		{"claim gap", h.claimGap, 75},
+		{"interest", st.blobs[1].interest, 57.5},
+		{"perception", st.blobs[1].perception, 57},
 	} {
 		if !near(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
 	}
-	if h.capped || h.dominant != "" {
-		t.Errorf("capped = %v, dominant = %q; want false, none", h.capped, h.dominant)
+	if !h.capped || h.judged || h.dominant != "" {
+		t.Errorf("capped = %v, judged = %v, dominant = %q; want true, false, none", h.capped, h.judged, h.dominant)
 	}
 }
 
@@ -49,7 +52,7 @@ func TestHearFactorsCapped(t *testing.T) {
 	if !h.capped || h.alpha != AlphaCap {
 		t.Fatalf("capped = %v, alpha = %v; want true, %v", h.capped, h.alpha, AlphaCap)
 	}
-	if raw := AlphaPerK * h.trust * h.cred * h.pers * h.channel * h.repeat * st.Credibility; raw <= AlphaCap {
+	if raw := AlphaPerK * h.k(); raw <= AlphaCap {
 		t.Fatalf("raw alpha %v not above the cap", raw)
 	}
 }
@@ -136,13 +139,19 @@ func checkTelemetry(t *testing.T, l RunLog) {
 			where := fmt.Sprintf("round %d event %d (#%d)", r, j, idx)
 			n := len(e.To)
 			for name, got := range map[string]int{"tr": len(e.Trust), "cr": len(e.Cred), "pe": len(e.Pers),
-				"ch": len(e.Channel), "re": len(e.Repeat), "a": len(e.Alpha), "gp": len(e.ToneGap), "gi": len(e.ClaimGap)} {
+				"ch": len(e.Channel), "re": len(e.Repeat), "a": len(e.Alpha), "ir": len(e.Rate), "gp": len(e.ToneGap), "gi": len(e.ClaimGap)} {
 				if got != n {
 					t.Fatalf("%s: %d %s for %d listeners", where, got, name, n)
 				}
 			}
 			if (len(e.Capped) != 0 && len(e.Capped) != n) || (len(e.Dominant) != 0 && len(e.Dominant) != n) {
 				t.Fatalf("%s: %d x and %d de for %d listeners, want 0 or %d", where, len(e.Capped), len(e.Dominant), n, n)
+			}
+			if len(e.Judged) != 0 && len(e.Judged) != n {
+				t.Fatalf("%s: %d v for %d listeners, want 0 or %d", where, len(e.Judged), n, n)
+			}
+			if e.Judged != nil && !slices.Contains(e.Judged, true) {
+				t.Errorf("%s: v present with no listener judged", where)
 			}
 			if e.Capped != nil && !slices.Contains(e.Capped, true) {
 				t.Errorf("%s: x present with no listener capped", where)
@@ -153,16 +162,20 @@ func checkTelemetry(t *testing.T, l RunLog) {
 			score(t, where+" heard", e.Heard)
 			for k := range e.To {
 				a := e.Alpha[k]
-				if math.Abs(a*e.ToneGap[k]-e.DP[k]) > 0.1+1e-9 || math.Abs(a*e.ClaimGap[k]-e.DI[k]) > 0.1+1e-9 {
-					t.Errorf("%s listener %d: factors give dp %.2f di %.2f, logged %v %v",
-						where, k, a*e.ToneGap[k], a*e.ClaimGap[k], e.DP[k], e.DI[k])
+				judged := len(e.Judged) > 0 && e.Judged[k]
+				if (!judged && math.Abs(a*e.ToneGap[k]-e.DP[k]) > 0.1+1e-9) || math.Abs(e.Rate[k]*e.ClaimGap[k]-e.DI[k]) > 0.1+1e-9 {
+					t.Errorf("%s listener %d: factors give dp %.2f di %.2f, logged %v %v (judged %v)",
+						where, k, a*e.ToneGap[k], e.Rate[k]*e.ClaimGap[k], e.DP[k], e.DI[k], judged)
 				}
-				raw := AlphaPerK * e.Trust[k] * e.Cred[k] * e.Pers[k] * e.Channel[k] * e.Repeat[k] * round.Credibility
+				if e.Rate[k] < 0 || e.Rate[k] > AlphaCap {
+					t.Errorf("%s listener %d: rate %v outside 0–%v", where, k, e.Rate[k], AlphaCap)
+				}
+				raw := AlphaPerK * e.Trust[k] * e.Cred[k] * e.Pers[k] * e.Channel[k] * e.Repeat[k]
 				capped := len(e.Capped) > 0 && e.Capped[k]
 				if math.Abs(math.Min(AlphaCap, raw)-a) > 0.002 || (capped && a != AlphaCap) {
 					t.Errorf("%s listener %d: factors give alpha %.4f, logged %v capped=%v", where, k, raw, a, capped)
 				}
-				if wantCh := pick(e.Post || e.Scroll, ChannelPostW, ChannelW); e.Channel[k] != wantCh {
+				if wantCh := pick(e.Post || e.Scroll, ChannelPostW, 1.0); e.Channel[k] != wantCh {
 					t.Errorf("%s listener %d: channel %v, want %v", where, k, e.Channel[k], wantCh)
 				}
 				if len(e.Dominant) > 0 && e.Dominant[k] != EmotionNone && !valid[e.Dominant[k]] {
@@ -173,9 +186,16 @@ func checkTelemetry(t *testing.T, l RunLog) {
 				t.Fatalf("%s: hop %d src %d, want hop >= 1 and -1 <= src < %d", where, e.Hop, e.Src, idx)
 			}
 			if e.Src == CompanyID {
-				if e.Scroll || e.Hop != 1 || !slices.Contains(l.Rounds[story].Company, e.From) {
-					t.Errorf("%s: from the company but scroll=%v hop=%d, teller %d not in %v",
-						where, e.Scroll, e.Hop, e.From, l.Rounds[story].Company)
+				// The company told the teller: its announcement, or the product it shipped.
+				told := slices.Contains(l.Rounds[story].Company, e.From)
+				for _, m := range l.Moments {
+					if m.Shipped && m.ShippedRound >= story && m.ShippedRound <= r && slices.Contains(m.Tried, e.From) {
+						told = true
+					}
+				}
+				if e.Scroll || e.Hop != 1 || !told {
+					t.Errorf("%s: from the company but scroll=%v hop=%d, teller %d neither reached nor tried it",
+						where, e.Scroll, e.Hop, e.From)
 				}
 				continue
 			}

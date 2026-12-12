@@ -91,7 +91,7 @@ A **Blob**:
 | `age` | number | Years, 0–94. Child 0–17, adult 18–64, elder 65+. |
 | `traits` | string[] | Tags: `skeptic`/`gullible`, `quiet`/`chatty`, `unconvincing`/`charismatic`, plus `family-oriented`, `recluse`, `leader`. |
 | `perception` | number | Starting opinion of the company, 50. |
-| `interest` | number | Starting interest, 20. |
+| `interest` | number | Starting interest, 0–100. |
 | `familyId` | number | Index in `families`, or −1. |
 | `homeId` | number | Index in `homes`. |
 | `neighbourhoodId` | number | Neighbourhood 0–4. |
@@ -136,10 +136,10 @@ A **RunEvent** is one conversation, one post, or one scroll:
 | Field | Type | Meaning |
 |---|---|---|
 | `f` | number | The blob who spoke, posted or scrolled. |
-| `to` | number[] | Who heard it: one blob for a talk, 8 readers for a post, or the poster for a scroll. |
+| `to` | number[] | Who heard it: one blob for a talk, 1 to 30 readers for a post, or the poster for a scroll. |
 | `p` | boolean | `true` for a social media post, `false` otherwise. |
 | `s` | boolean | `true` for a scroll: `f` read `to[0]`'s post. Omitted when false. |
-| `c` | number | Claim strength told or read, 0–100, rounded to 0.1. Retellings drift upward. |
+| `c` | number | Claim strength told or read, 0–100, rounded to 0.1. Retellings drift up or down with the teller. |
 | `dp` | number[] | Perception change for each blob in `to`, same order. For a scroll, the reader's change. |
 | `di` | number[] | Interest change for each blob in `to`, same order. For a scroll, the reader's change. |
 | `w` | string | What `f` said or posted. For a scroll, the post `f` read. Written after the run by the voice ([THINKING.md](../THINKING.md)); empty in `sim.Run`'s own output. |
@@ -162,7 +162,9 @@ The words never change a number: the formulas decide every event and score, then
 | `shipped` | boolean | Whether it has shipped (8 rounds after the announcement). |
 | `shippedRound` | number | The round it shipped at, or −1. |
 | `broken` | boolean | It shipped and `claimed − delivered > 15`: a broken promise. |
-| `credibility` | number | Town credibility after this ship (or now, if not shipped), 0.30–1.00. |
+| `credibility` | number | Town credibility after this ship (or now, if not shipped), 0.59–1.00. |
+| `reached` | number[] | Ids of the blobs the company told itself, ascending. Everyone else hears from other blobs. |
+| `tried` | number[] | Ids of the blobs that tried the product when it shipped, ascending; empty until then. Everyone else learns how it turned out from other blobs. |
 
 ### `next`
 
