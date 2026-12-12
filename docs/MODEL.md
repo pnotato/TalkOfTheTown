@@ -254,47 +254,77 @@ record town averages
 ```
 
 - Updates from a hearing apply at once, so a blob told something early in a round can retell it later that round *(design)*. The order is shuffled every round from the run's RNG, so no blob gets a head start.
-- Movement and the social steps do not read each other yet: walking changes no score, and partner choice does not look at positions *(design)*.
+- Talk reads where blobs stand ([#partner-choice](#partner-choice)), but walking never reads talk, scores or the player's choices *(design)*.
 
 ## Movement
 
-Between conversations the blobs wander the city on its walk graph, without ever bumping into each other.
+Between conversations the blobs walk the map on its walk graph, without ever bumping into each other. They mostly go between home and a couple of regular spots ([#habits](#habits)).
 
 | Constant | Value | Meaning | Source |
 |---|---|---|---|
 | `TicksPerRound` | 10 | movement ticks per round; each tick a blob moves at most one edge or stays put | *(design)* |
-| `WanderMinHops` | 3 | fewest hops to a new goal | *(design)* |
-| `WanderMaxHops` | 20 | most hops to a new goal | *(design)* |
-| `DwellMinTicks` | 2 | shortest stay at a goal | *(design)* |
-| `DwellMaxTicks` | 12 | longest stay at a goal (before any extra ticks, below) | *(design)* |
+| `WanderMinHops` | 3 | fewest hops to a new goal when wandering | *(design)* |
+| `WanderMaxHops` | 20 | most hops to a new goal when wandering | *(design)* |
+| `DwellMinTicks` | 2 | shortest stop on a wander ([#habits](#habits) has the longer stays) | *(design)* |
+| `DwellMaxTicks` | 12 | longest stop on a wander (before any extra ticks, below) | *(design)* |
 | `StuckTicks` | 10 | a walker that has not moved for this many ticks in a row picks a new goal (a rare backstop; see "Why step 4") | *(design)* |
 | `MinSep` | 1.2 | closest two blobs ever get, standing or moving: 2 × the blob radius 0.6 | *(design)*, `nav.DefaultParams()` |
 
 - The walk graph is the city's standing spots plus extra nodes on crosswalks and round corners ([engine/NAV_GRAPH.md](./engine/NAV_GRAPH.md)). An edge is at most 1.95 units long.
-- Goals and spawn points are only nodes that `Graph.GoalOK` accepts: standing spots in the graph's 2-core that are not pocket corners *(design)*. Other goals can wedge blobs for good ([engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)).
+- Goals and spawn points are only nodes that `Graph.GoalOK` accepts: standing spots in the graph's 2-core that are not pocket corners or pinched spur mouths *(design)*. Other goals can wedge blobs for good ([engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)).
 
 ### Movement RNG
 
 Movement draws from its own source, `NewMoveRNG(seed)` = PCG(seed, `0x6d6f7665`), the second word being `"move"` in ASCII *(design)*. It is the one exception to "all randomness comes from the run's one seeded RNG":
 
-- The social sim's draws are exactly what they were before movement existed, so movement changed no event, score or moment.
-- Movement depends on the seed only, never on the player's choices. A run with fewer choices is still an exact prefix of the full run, paths included.
+- Movement takes no draws from the social sim. Where blobs stand changes whom they talk to; picking a partner still takes one social draw.
+- Movement depends on the seed only (the town it moves is drawn from the seed too), never on the player's choices. A run with fewer choices is still an exact prefix of the full run, paths included.
 
 ### Spawn
 
 Before round 0, in this order *(design)*:
 
-1. Positions: one node per blob, distinct, uniform over the goal nodes.
-2. Tiebreaks: a random permutation of `0..n-1`, one value per blob, fixed for the run.
-3. Each blob's spawn node is its goal, so on the first tick every blob arrives and starts dwelling for a random time (step 3 below). Departures are staggered.
+1. Habits: every home's place and every blob's regular spots ([#habits](#habits)).
+2. Positions: in id order, each blob takes a free goal node within `PlaceHops` of home, uniform. If there is none it looks within twice that, and so on.
+3. Tiebreaks: a random permutation of `0..n-1`, one value per blob, fixed for the run.
+4. Each blob's spawn node is its goal, so on the first tick every blob arrives and stops for a wander's `DwellMinTicks..DwellMaxTicks`. Everyone has set off from home within about a round, staggered.
+
+### Habits
+
+People spend most of their time in a few places and keep going back to them. Blobs do the same *(design)*:
+
+| Constant | Value | Meaning | Source |
+|---|---|---|---|
+| `PlaceHops` | 3 | a blob at a place stands within this many hops of it | *(design)* |
+| `StayNeighbours` | 3 | a blob only settles on a goal node with at least this many neighbours (a *stay node*) | *(design)* |
+| `StayMinTicks` | 20 | shortest stay at home or a regular spot | *(design)* |
+| `StayMaxTicks` | 60 | longest stay at home or a regular spot | *(design)* |
+| `HangoutCount` | 8 | most gathering spots on a map | *(design)* |
+| `HangoutRoom` | 19 | stay nodes a gathering spot needs within `PlaceHops` | *(design)* |
+| `NearHangouts` | 3 | a household's regular spot is one of this many nearest its home | *(design)* |
+| `FollowAge` | 13 | under this age a blob stays with a parent | *(design)* |
+
+| Next goal | Home | A regular spot | Wander |
+|---|---|---|---|
+| Recluse | 90% (`RecluseHomePct`) | 0% (`RecluseSpotPct`) | 10% |
+| Other elder | 60% (`ElderHomePct`) | 35% (`ElderSpotPct`) | 5% |
+| Everyone else | 40% (`HomePct`) | 45% (`SpotPct`) | 15% |
+
+- **Neighbourhoods.** The map's goal nodes are split into as many equal patches as there are neighbourhoods, from the edges in: each patch is the free node furthest from the main gathering place and the free nodes nearest it, in hops. Patches depend on the map only.
+- **Homes.** Each home is a stay node of its own, drawn uniformly from its neighbourhood's patch. It is not one of the houses the scene draws: most of those are on one-lane streets or off the walkable ground.
+- **Gathering spots.** Stay nodes with room round them: the first in the main gathering place, then each time the one furthest from those picked, so long as it is more than `2 × PlaceHops` hops from all of them. They depend on the map only.
+- **Regular spots.** A household shares one, drawn from the `NearHangouts` gathering spots nearest home. Each blob has a second, drawn from all of them. Going to a regular spot picks either, evenly.
+- **Going home or to a regular spot** means a free stay node within `PlaceHops` of it, uniform. If there is none, the blob wanders instead.
+- **Children** under `FollowAge` always go to a free goal node within `PlaceHops` of a parent's current goal, and stop there as on a wander. Siblings are dealt to their parents in turn.
+- **Why stay nodes.** Most sidewalks are one lane wide, so a blob settled on one is pushed along by everyone who passes. Homes put at the drawn doors had blobs 6 or more hops from where they meant to be for 11% of their stay on the city, against under 1% on stay nodes.
 
 ### Each tick
 
 Blobs update in id order *(design)*:
 
 1. A dwelling blob counts down by 1, even if it was pushed off its node.
-2. When its count reaches 0, it picks a new goal uniformly from the goal nodes `WanderMinHops..WanderMaxHops` hops from where it stands, leaving out every other blob's goal. If none qualifies, it dwells 1 more tick and tries again.
-3. A walking blob standing on its goal starts dwelling for `DwellMinTicks..DwellMaxTicks` ticks, uniform. It dwells on that tick and the next ones, and picks a new goal on the tick its count reaches 0.
+2. When its count reaches 0, it picks a new goal by its habits ([#habits](#habits)). To wander is to pick uniformly from the goal nodes `WanderMinHops..WanderMaxHops` hops from where it stands. Every other blob's goal is always left out. If none qualifies, it dwells 1 more tick and tries again.
+3. A walking blob standing on its goal starts dwelling: for `StayMinTicks..StayMaxTicks` ticks at home or a regular spot, else `DwellMinTicks..DwellMaxTicks`, uniform. It dwells on that tick and the next ones, and picks a new goal on the tick its count reaches 0.
 4. A walking blob that has not moved for `StuckTicks` ticks in a row picks a new goal the same way as in step 2, if one qualifies, and its `ticksSinceGoal` starts again from 0. If none qualifies, it keeps its goal.
 
 Then every blob moves at once, in one PIBT planner step ([engine/PIBT.md](./engine/PIBT.md)):
@@ -302,7 +332,7 @@ Then every blob moves at once, in one PIBT planner step ([engine/PIBT.md](./engi
 - A dweller's goal is the node it is dwelling at, so it steps back if pushed off. Goals are therefore always distinct.
 - Priority: `ticksSinceGoal × 2^16 + tiebreak` for walkers, `tiebreak` for dwellers. Higher plans first and wins. A walker gains priority every tick until it arrives, which is what keeps every blob reaching its goals.
 - Guarantees each tick: no two blobs on one node, no two blobs swapping nodes, and no two blobs closer than `MinSep` at any moment of the tick.
-- Why step 4: a walker that outranks a blob it can never push would wait behind it for ever, and so would everyone queued behind it. A new goal drops its priority to the bottom, so the blob in front can move off on its own *(design)*. On the city it is a rare backstop. The walk graph has no node where a blob stepping in from one side clashes with every way out (a *trap entry*, ruled out by `CheckGraph` rule 4; see [engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)). Over seeds 1–200 step 4 fired 5 times in all, and turning it off changes no run on seeds 1–40: every blob reached at least 15 goals in a 50-round run (mean 23.3). Before trap entries were ruled out, 72 city nodes had one and step 4 fired about 14 times per run; without it, 29 of 40 seeds had a blob reach fewer than 2 goals.
+- Why step 4: a walker that outranks a blob it can never push would wait behind it for ever, and so would everyone queued behind it. A new goal drops its priority to the bottom, so the blob in front can move off on its own *(design)*. On the city it is a rare backstop. The walk graph has no node where a blob stepping in from one side clashes with every way out (a *trap entry*, ruled out by `CheckGraph` rule 4; see [engine/PIBT.md](./engine/PIBT.md#liveness-blobs-keep-reaching-their-goals)). Over seeds 2001–2200 step 4 fired once in all on the city, 292 times on the town and never on the harbour, and every blob reached at least 4 goals in a 50-round run (mean 11.8–13.9). When blobs only wandered and trap entries were not yet ruled out, 72 city nodes had one and step 4 fired about 14 times per run; without it, 29 of 40 seeds had a blob reach fewer than 2 goals.
 
 ## Announcements
 
@@ -394,18 +424,21 @@ k          = rounds since the blob's latest news
 A talking blob `a` picks one partner `b` from all blobs except itself and recluses, with weight *(design)*:
 
 ```
-w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b)
+w(a, b) = home(a,b) × hood(a,b) × shape(a,b) × age(a,b) × near(a,b)
 ```
 
 | Factor | Same | Different | Source |
 |---|---|---|---|
-| `home` (same home, incl. family) | 4.0 | 1.0 | *(design)*, [4] |
+| `home` (same home, incl. family) | 3.0 | 1.0 | *(design)*, [4] |
 | `hood` (same neighbourhood) | 2.0 | 1.0 | *(design)*, [20] |
 | `shape` (same shape) | 1.5 | 1.0 | *(design)*, [20] |
 | `age` (within 10 years) | 3.0 | 1.0 | *(design)*, [50] |
 
-- Range of `w`: 1.0–36.0.
+- Range of `home × hood × shape × age`: 1.0–27.0.
 - People mostly meet people near their own age [50]. With 3.0, about half of talks are between blobs within 10 years of each other.
+- `near(a,b) = 2^(-h)`, where `h` is the hops between them on the walk graph, averaged over where the round's walk began and ended *(design)*. So a housemate (who is a neighbour too, 6× in all) counts as two to three hops nearer, and any other neighbour as one.
+- Nobody is out of reach: a blob with no one close by still talks to whoever is nearest. The scene shows a pair too far apart to meet as a phone call.
+- Most talks are with someone in sight: on seeds 8001–8024, 79–80% are within 8 units at the end of the round, against 9–11% for a blob picked at random. About 30% are with a housemate.
 - Partner choice is who you meet. How much you believe them is [#trust](#trust); keep them separate *(design)*.
 - Weight is the same for every shape, so contact patterns do not make a shape more exposed *(design)*.
 - Mixed two-person homes and mixed neighbourhoods carry news across shapes [28].
@@ -589,7 +622,7 @@ All names are Go constants in `internal/sim`. Values are *(design)* unless a sou
 | `ShipFeelCap` | 0.80 | fraction | most that can move `F` | *(design)* |
 | `AngerHalfGap` | 20 | claim points | effective let-down at which a ship's feeling is half anger | *(design)* |
 | `AngerActBoost` | 0.25 | probability at anger 100 | extra chance to act in a round | *(design)*, [39], [45] |
-| `CalmRate` | 0.08 | per round | fade toward calm, every feeling but anger | *(design)* |
+| `CalmRate` | 0.07 | per round | fade toward calm, every feeling but anger | *(design)*, [46] |
 | `AngerCalmRate` | 0.06 | per round | fade toward calm, anger | *(design)*, [46] |
 
 | Credulity tag | `ire(b)` | Source |
@@ -652,7 +685,7 @@ When a blob learns how the product turned out, by trying it (`w` = 1) or by word
 ```
 if gap >= −15:                                   // the promise was kept
     M    = joy 70, trust 30
-    rate = w × min(ShipFeelCap, ShipFeelRate × got)
+    rate = w × min(ShipFeelCap, ShipFeelRate × got / LossWeight)
 else:
     d    = −gap × ire(b)                         // effective let-down
     M    = anger 100 × d/(d + AngerHalfGap), sadness the rest
@@ -661,6 +694,7 @@ b.F += rate × (M − b.F)
 ```
 
 - A product that does what it said pleases people, more the better it is *(design)*. So honest play has a colour too.
+- A let-down stirs feelings `LossWeight` (2.0) times as much as a kept promise of the same size: losses count 2× gains [31], in feelings as in perception ([#shipping](#shipping)). Until the second calibration pass ([#second-calibration-pass](#second-calibration-pass)) the two were weighed alike, and the joy of a kept promise outlasted the next announcement: honest towns showed more colour just after a story broke than at any other time.
 - Small let-downs disappoint, big ones enrage *(design)*. For an average blob, gap −20 is 50% anger and −45 is 69%.
 - Anger lands unevenly on purpose. Three things set it per blob: the version it heard (`expected`), its credulity (`ire`), and whether it learned how the product turned out at all. Real outrage sits in a minority, not the whole town [13], [41] *(design)*.
 - Anger left over from the last ship is what makes anger build up. Betrayal by someone trusted produces lasting anger [43]; anger that gets an audience is expressed more next time [44].
@@ -693,7 +727,7 @@ for e ≠ calm:  r = AngerCalmRate if e == anger else CalmRate
 F[calm] = 100 − Σ F[e≠calm]
 ```
 
-- Other feelings fade with a half-life of about 8 rounds; anger with about 11 *(design)*.
+- Other feelings fade with a half-life of about 9.5 rounds; anger with about 11 *(design)*. `CalmRate` was 0.08 (half-life 8) until the second calibration pass ([#second-calibration-pass](#second-calibration-pass)): a blob that heard an honest story once showed it for only about 2 rounds, so by the ship the town looked calm about a story it was still talking about (F5 in [#design-goals](#design-goals)).
 - Emotions about events that matter, and that people keep going over, last longest [46]. [46] does not give anger its own rate, so 0.06 is *(design)*. Anger also outlives the rest because an angry blob shuts calmer news out ([#spreading](#spreading)) and its angry neighbours keep it going.
 - The mix always adds up to 100, and with nothing new every feeling decays to calm.
 
@@ -709,11 +743,11 @@ Mean of seeds 1–10, stub brain, measured by `TestBrokenPromisesSpreadRage`, wh
 
 | Strategy (all 5 stories) | Check | Target | Measured |
 |---|---|---|---|
-| Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 16 |
-| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 36 |
-| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 4.7 |
-| Bold | top blob anger, round 10 | ≥ 50% | 54.0% |
-| Bold | town average anger at round 19 > at round 9 | true (it builds up) | 24 > 15 |
+| Bold | blobs showing red, mean of rounds 9–14 (after the first ship) | 15–30 of 100 | 19 |
+| Bold | blobs showing red for 5+ rounds in a row after round 8 | ≥ 10 of 100 | 38 |
+| Bold | top blob anger ÷ town average anger, round 10 | ≥ 2.0 | 4.2 |
+| Bold | top blob anger, round 10 | ≥ 50% | 55.6% |
+| Bold | town average anger at round 19 > at round 9 | true (it builds up) | 22 > 17 |
 | Bold | skeptics' average anger ÷ gullible blobs' average anger, round 10 | ≥ 2.0 | 2.5 |
 | Honest | blobs showing red, any round | ≤ 5 of 100 | 4 |
 | Any | every share in 0–100, mix adds up to 100 (±0.01), every round | always | yes |
@@ -793,25 +827,26 @@ T1–T6a were measured for this project from Google Trends Canada, on 21 real pr
 | T6a | talk just before the next story, % of the peak, worst story | ≤ 60 | 48 | 59 |
 | T6a | talk in the busiest story over the first, % more | ≤ 25 | 20 | 8 |
 | T7 | bold ÷ honest talk and interest, rounds 0–3 | > 1 | | 1.03 and 1.11 |
-| T7 | bold ÷ honest talk, rounds 6–7 | 0.8–1.2 | | 1.05 |
-| T8 | % of posts by the top 25 blobs | 75–97 | 96 | 94 |
+| T7 | bold ÷ honest talk, rounds 6–7 | 0.8–1.2 | | 1.04 |
+| T8 | % of posts by the top 25 blobs | 75–97 | 96 | 95 |
 | T8 | posts in a run by the median blob | 0–2 | 0 | 0 |
 | T9 | readers of the median post, and of 1 in 20 (both strategies) | 2–4, 20–40 | 2, 23 | 2, 23 |
 | T10 | conversations, % of talk | 70–90 | 87 | 88 |
 | T10 | % of blobs that read a post in a story | 35–65 | 59 | 58 |
 | T11 | mean change to the claim per retelling, points | ±2 | 0.3 | −1.9 |
 | T12 | perception lost to the first broken promise | 5–15 | | 9.8 |
-| T12 | half-life of one broken promise, rounds | 25–40 | | 34 |
+| T12 | half-life of one broken promise, rounds | 25–40 | | 30 |
 | T13 | spread of final perception (standard deviation) | ≥ 10 | 15 | 15 |
 | T14 | change in the listener when the teller is below 40 | < 0 | −3.5 | −3.6 |
 | T14 | % of hearings that lower perception | 20–60 | 42 | 59 |
-| T15 | % showing red: honest in any round, bold over rounds 9–14 | ≤ 5, 15–30 | 1 | 16 |
-| T15 | % showing calm just before the ship | 40–85 | 84 | 82 |
-| T16 | final perception, honest minus bold | ≥ 10 | 29 | |
+| T15 | % showing red: honest in any round, bold over rounds 9–14 | ≤ 5, 15–30 | 1 | 17 |
+| T15 | % showing calm just before the ship | 40–85 | 80 | 78 |
+| T16 | final perception, honest minus bold | ≥ 10 | 30 | |
 | X1 | % of conversations within 10 years of age | 40–60 | 48 | |
 | X2 | % of conversations between housemates | 12–32 | 29 | |
 
-- Measured on seeds 1–100, on which the constants were tuned, walking the city, with blobs likelier to talk to whoever is near (the movement change that follows this one; without it T6a, F3 and F5 miss narrowly).
+- Measured on seeds 1–100, walking the city. The constants were tuned on these seeds, over about 250 settings, so every line passes here by construction and some only just. See [#held-out-seeds](#held-out-seeds) for seeds they were not tuned on, and [#second-calibration-pass](#second-calibration-pass) for how much each line moves between sets of seeds.
+- `cmd/simlab` checks T7 as ≥ 1.02, a little stricter than the > 1 in the table.
 - T4 leaves the ship out by letting rounds 8–9 carry on fading at the rate of rounds 4–7.
 - T2 and T3 describe talk in the town, not the novelty rule's own numbers: many blobs hear the story late, which stretches the curve.
 - `TestRunsBehaveLikeTowns` guards the shape with wide margins on every `go test`.
@@ -824,38 +859,114 @@ These make a good game. No data sets them: nothing we found measures how high a 
 |---|---|---|---|
 | T6b | interest falls back within a story: extra interest left at its end, % of its peak, worst story | ≤ 85 | 77 honest, 75 bold |
 | T6b | interest never saturates: highest town average | ≤ 75 | 49 honest, 51 bold |
-| T6b | interest builds up: end of the last story minus end of the first | > 0 | 7.8 honest, 0.4 bold |
+| T6b | interest builds up: end of the last story minus end of the first | > 0 | 7.9 honest, 0.5 bold |
 | G1 | honest play builds interest: end minus start | ≥ 10 | 20 |
 | G2 | bold news gets more interest: bold minus honest, over the first two stories and over the run | ≥ 2 | 6.8 and 3.9 |
 | G2 | and the two end close: bold minus honest at the end | ±6 | −2.3 |
 | G3 | honest play earns trust: final perception | 56–65 | 60 |
-| G3 | under-promising earns no less: modest minus honest | ≥ 0 | 2.4 |
-| G3 | hype costs trust: honest minus bold | ≥ 15 | 29 |
-| G3 | mending your ways pays: bold once, or twice, then honest | between bold and honest | 55 and 50 |
-| F1 | gossip matters: the most it changes final perception | ≥ 8 | 8.8 |
+| G3 | under-promising earns no less: modest minus honest | ≥ 0 | 2.5 |
+| G3 | hype costs trust: honest minus bold | ≥ 15 | 30 |
+| G3 | mending your ways pays: bold once, or twice, then honest | between bold and honest | 56 and 50 |
+| F1 | gossip matters: the most it changes final perception | ≥ 8 | 8.9 |
 | F1 | people expect different things: spread (standard deviation) of what blobs heard, just before the ship | ≥ 8 | 11 honest, 8 bold |
-| F2 | crying wolf gets old: the same bold claim five times, talk in the last story, % of the first | ≤ 100 | 99 |
-| F3 | hype still has fans: blobs at 56 or more at the end | ≥ 5 | 5.4 bold |
+| F2 | crying wolf gets old: the same bold claim five times, talk in the last story, % of the first | ≤ 100 | 98 |
+| F3 | hype still has fans: blobs at 56 or more at the end | ≥ 5 | 5.3 bold |
 | F4 | anger outlasts the next announcement: % of red blobs that stop showing red as it breaks, worst story | ≤ 35 | 32 bold |
-| F4 | most % showing red: first ship, later ships | 20–45, ≤ 60 | 26, 35 bold |
-| F5 | honest play has a colour: blobs not calm, story rounds 0–2 and round 7, worst story | 25–60, ≥ 15 | 33–60, 16 honest |
+| F4 | most % showing red: first ship, later ships | 20–45, ≤ 60 | 27, 37 bold |
+| F5 | honest play has a colour: blobs not calm, story rounds 0–2 and round 7, worst story | 25–60, ≥ 15 | 34–56, 19 honest |
 
 ## Sanity check
 
-The Go engine, seeds 1–100, stub brain, walking the city, with blobs likelier to talk to whoever is near (the movement change that follows this one; without it T6a, F3 and F5 miss narrowly). Town average perception / interest, mean over seeds:
+The Go engine, seeds 1–100, stub brain, walking the city. Town average perception / interest, mean over seeds:
 
 | Strategy (all 5 stories) | Start | Round 1 | Round 8 | Round 10 | Round 50 |
 |---|---|---|---|---|---|
 | Honest: claims what it ships | 48 / 21 | 49 / 32 | 49 / 32 | 50 / 32 | 60 / 40 |
 | Bold: the biggest claim on offer | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 31 / 38 |
 | Modest: the smallest claim on offer | 48 / 21 | 49 / 32 | 49 / 32 | 50 / 32 | 62 / 40 |
-| Bold once, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 55 / 39 |
+| Bold once, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 56 / 39 |
 | Bold twice, then honest | 48 / 21 | 50 / 38 | 50 / 38 | 40 / 37 | 50 / 37 |
 
 - Rounds are counted from 1 here, so round 8 is the last before the first ship and round 10 the last before the second story.
 - Bold gets more talk and interest at first, and loses perception at each ship. Honest and modest win trust slowly and keep it.
 - Hype wins interest early. By the end the town has stopped believing the company, its interest has come back to the level of the honest one, and its perception is far lower.
 - These are checks on the model, not predictions about a real company.
+
+### Held-out seeds
+
+The constants were tuned on seeds 1–100, over about 250 settings. Seeds 7001–7100 were then run once, walking the city, and nothing was changed afterwards. Every line passes but two, both by a little:
+
+- T11: a bold story shrinks by 2.07 points a retelling, against a limit of 2.
+- F5: in the worst story, 13.6 honest blobs show a feeling just before the ship, against at least 15.
+
+On seeds 1–100, walking the town or the harbour instead, the same F5 line misses (13.8 and 14.4), and so does T7: in a story's first four rounds bold gets just under 1.02 times the honest talk on the town and 1.00 times on the harbour, against at least 1.02. Bold still wins on interest there (1.11 and 1.10 times). Every other line passes on both maps.
+
+A few lines sit near their limits on every set of seeds: T7, T11, T14 and F1b–F5. Expect them to flip either way when anything changes.
+
+Drift shrinks bold stories. A bold claim sits near 100, so a gullible teller has little room to blow it up while a skeptic can cut it a lot. So, for now, drift makes hype look a little better than it should: without drift, bold would end near 25 instead of 31, and honest near 64 instead of 60 ([#what-gossip-does](#what-gossip-does)).
+
+### Second calibration pass
+
+The held-out run above used the constants before this pass. After it, the misses were measured on many more seeds before anything was changed: 13 blocks of 100 seeds (1–100, 1001–1100, …, 12001–12100) on each of the 3 maps, 39 blocks in all. Seeds from 13000 up were not run; they are kept for a final held-out check. The tuning set was the 3 maps × seeds 1–100, 7001–7100 and 9001–9100, and the other 30 blocks show whether a change holds up.
+
+**Noise.** Each line is a mean over 100 seeds, so it moves from one block of seeds to the next. "SD" is that spread, the standard deviation between blocks of 100 seeds on one map, pooled over the 3 maps. It is the standard error of a line measured on 100 seeds. "Margin" is how far the mean over all 39 blocks sits inside the band, in SDs, on the worst map. Only lines that missed somewhere, or sit within 2.5 SD of an edge, are listed.
+
+| Line | Band | SD | Before: mean, misses of 39 | After: mean, misses of 39 | Margin after | What it is |
+|---|---|---|---|---|---|---|
+| F5 honest, blobs not calm at story round 7, worst story | ≥ 15 | 0.7 | 14.7, 26 | 18.0, 0 | 4.2 | was a bias, fixed |
+| F5 honest, most blobs not calm in story rounds 0–2 | ≤ 60 | 0.8 | 59.5, 8 | 56.0, 0 | 4.9 | was at the edge, fixed |
+| T11 bold, mean change to the claim per retelling | −2 to 2 | 0.09 | −2.06, 27 | −2.06, 27 | −0.6 | bias, see below |
+| T7 bold ÷ honest acts, rounds 0–3 | ≥ 1.02 | 0.014 | 1.030, 6 | 1.030, 7 | 0.7 | noise at the edge |
+| F1b bold, spread of what blobs heard | ≥ 8 | 0.10 | 8.09, 6 | 8.08, 7 | 0.9 | noise at the edge, tied to T11 |
+| F4 bold, red lost as the next story breaks | ≤ 35 | 1.8 | 33.7, 7 | 33.7, 9 | 0.8 | noise at the edge |
+| T6a bold, talk before the next story, % of peak | ≤ 60 | 1.6 | 58.3, 5 | 58.3, 6 | 1.1 | noise at the edge |
+| F3 bold, fans at the end | ≥ 5 | 0.27 | 5.34, 6 | 5.35, 4 | 1.3 | noise at the edge |
+| T6b bold, interest builds up | > 0 | 0.28 | 0.40, 4 | 0.41, 3 | 1.4 | noise at the edge |
+| T14 bold, % of hearings that lower perception | 20–60 | 0.47 | 59.3, 2 | 59.3, 2 | 1.6 | noise at the edge |
+| F2, the same bold claim five times | ≤ 100 | 1.8 | 97.2, 0 | 97.3, 0 | 1.5 | passes |
+| T15 bold, % red over rounds 9–14 | 15–30 | 0.7 | 16.7, 1 | 17.6, 0 | 3.8 | passes |
+| T12, half-life of one broken promise | 25–40 | 2.7 | 31.6, 0 | 31.3, 1 | 2.2 | passes |
+
+Seeds 1–100 on the city were a lucky block: every line passed there, and on each of the other 38 blocks at least one line missed.
+
+**What changed, and why.** Only F5 was a bias that a reason could fix. Two changes, both to how feelings fade, none to any score:
+
+| | Before | After | Why |
+|---|---|---|---|
+| A kept promise's feeling, `rate` in [#shipping-feelings](#shipping-feelings) | `ShipFeelRate × got` | `ShipFeelRate × got / LossWeight` | Losses count 2× gains [31]. Perception already weighs a let-down `LossWeight` times a gain ([#shipping](#shipping)); feelings did not. Weighed alike, the joy of a kept promise was still on most faces when the next story broke, which pushed F5's rounds 0–2 to its limit. Let-downs, and so anger, are unchanged. |
+| `CalmRate` | 0.08 | 0.07 | Half-life about 8 → 9.5 rounds. A blob that heard an honest story once showed it for only about 2 rounds, because news of a middling claim splits into trust, joy and surprise and no one share beats calm for long ([#what-a-hearing-carries](#what-a-hearing-carries)). Feelings about an event that matters, and that people keep going over, last longer [46]. Anger keeps its own, slower rate. |
+
+Neither change alone works. A slower fade alone pushes rounds 0–2 over 60 (64 at 0.07), and a weaker kept promise alone leaves round 7 under 15 (14.0). Together they put both F5 lines more than 4 SD inside their bands, on every map.
+
+**Final grid.** Lines missed per block, before → after (`*` the tuning blocks):
+
+| Map | 1* | 1001 | 2001 | 3001 | 4001 | 5001 | 6001 | 7001* | 8001 | 9001* | 10001 | 11001 | 12001 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| city | 0 → 0 | 1 → 1 | 4 → 2 | 2 → 2 | 3 → 2 | 3 → 3 | 5 → 3 | 2 → 1 | 3 → 3 | 4 → 4 | 3 → 2 | 3 → 1 | 4 → 1 |
+| town | 1 → 1 | 2 → 1 | 3 → 2 | 3 → 2 | 2 → 1 | 2 → 3 | 2 → 2 | 2 → 0 | 2 → 2 | 3 → 2 | 4 → 3 | 2 → 2 | 5 → 3 |
+| harbour | 2 → 1 | 2 → 1 | 2 → 1 | 2 → 1 | 3 → 1 | 1 → 0 | 2 → 2 | 1 → 0 | 2 → 1 | 2 → 1 | 4 → 3 | 1 → 1 | 4 → 4 |
+
+In all, 98 misses → 66 over the 39 blocks, and 17 → 10 on the tuning set. Every miss left is one of the lines in the noise table marked bias or noise at the edge. The headline end scores, all 39 blocks, perception / interest: honest 60 / 40, bold 30 / 38, modest 62 / 40, random 48 / 40, before and after. Bold still ends worst on perception, and honest ends above bold on every seed. The gossip and drift switches ([#what-gossip-does](#what-gossip-does)) give the same numbers as before, to within 0.1.
+
+**What is left.**
+
+- T11 (bold) is a bias, not noise. It misses on 27 blocks of 39, on every map, by about 0.06. A bold claim sits near 100, so before the ship a gullible teller adds only 8.6 on average, against a skeptic's 17 off. As many gullible blobs retell it as skeptics, and after the ship drift averages 0. This is the ceiling that [#drift](#drift) describes. `DriftLean` cannot fix it: one point less moves T11 2 SD the right way and F1b (bold) 4.4 SD the wrong way, and F1b is already at its edge for the same reason. Fixing it means changing the drift rule, the bold content, or T11's band for bold. That is for the owners to decide; nothing was changed here.
+- The other bold lines (T7, T6a, T6b, F1b, F3, F4, T14) sit 0.7–1.6 SD inside their bands and miss on some blocks by chance. They pull against each other. A sweep of 16 constants, one at a time and in combinations of up to 3, found no setting that put all of them 1 SD inside their bands: each gain on one cost another. The best such settings would also have changed constants for no reason but the numbers, so none was taken.
+- On new seeds, expect each of these lines to miss on about 1 block of 100 seeds in 4 (T7, F4, F1b) to 1 in 20 (T14), and T11 (bold) on most.
+
+**Held-out check.** After commit 032a064, seeds 13001–13100 were run once on each map. Nothing was changed afterwards. Each map has 98 lines, and the misses were city 4, town 2 and harbour 4. The tuning blocks averaged 1.7 misses each, so this block is worse than average and close to 12001 (1, 3, 4). Every miss is a line the noise table puts at an edge:
+
+| Line | city | town | harbour | Band |
+|---|---|---|---|---|
+| F5 honest, round 7 / rounds 0–2 | pass | pass | pass | ≥ 15 / ≤ 60 |
+| T11 bold | −2.14 | pass | −2.11 | −2 to 2 |
+| T6a bold | 60.5 | 60.2 | pass | ≤ 60 |
+| F2, the same bold claim five times | 102.1 | 100.1 | 100.0 | ≤ 100 |
+| T7 | 1.02 (at the edge) | pass | pass | ≥ 1.02 |
+| F1b bold | pass | pass | 7.98 | ≥ 8 |
+| F4 bold | pass | pass | 35.3 | ≤ 35 |
+
+F2 never missed on the 39 tuning blocks, but here it misses on all three maps. That is one miss, not three: `NewTown` deals the town from the seed alone, so the three maps share the same blobs and differ only in where they walk. 102.1 is 2.6 SD above F2's mean. The F5 fix holds on new seeds. The rest behaves as the noise table predicts. To remove what is left, the model needs a rule change (T11) or wider bands, not other constants.
 
 ### What gossip does
 

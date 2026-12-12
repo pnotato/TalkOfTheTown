@@ -43,7 +43,7 @@ const (
 
 // MODEL.md#partner-choice
 const (
-	WeightSameHome  = 4.0
+	WeightSameHome  = 3.0
 	WeightSameHood  = 2.0
 	WeightSameShape = 1.5
 	WeightNearAge   = 3.0
@@ -149,6 +149,10 @@ type State struct {
 	feed        []feedPost      // posts since the latest announcement or ship, oldest first; MODEL.md#scrolling
 	shipped     bool            // the current story has shipped
 	muteGossip  bool            // Config.MuteGossip
+
+	// near(a, b) is how near blobs a and b are this round, at most 1; nil
+	// means it makes no difference. MODEL.md#partner-choice
+	near func(a, b int) float64
 }
 
 // NewState starts a run on town. The town is not modified.
@@ -427,6 +431,9 @@ func (s *State) partner(a int, rng *rand.Rand) int {
 			pick(A.NeighbourhoodID == B.NeighbourhoodID, WeightSameHood, 1) *
 			pick(A.Shape == B.Shape, WeightSameShape, 1) *
 			pick(nearAge(A, B), WeightNearAge, 1)
+		if s.near != nil {
+			w[i] *= s.near(a, i)
+		}
 		total += w[i]
 	}
 	if total == 0 {

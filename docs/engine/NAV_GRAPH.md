@@ -80,9 +80,9 @@ internal/sim/citymap/town.json   committed; make check fails if it is stale
   screen, two flower beds, four benches and two lamps).
 
 The town graph has 1,011 nodes (780 stand) and 770 goal nodes, so the crowd
-spreads out over the whole town rather than standing on the square: in a
-seed-7 run, 87% of blob-ticks are off it. `POST /api/run` with `"map": "town"`
-walks this graph; the social simulation is the same as on the city.
+spreads out over the town rather than all standing on the square: in a
+seed-7 run, 63% of blob-ticks are off it. `POST /api/run` with `"map": "town"`
+walks this graph; the social rules are the same as on the city.
 
 ### The harbour
 
@@ -110,7 +110,7 @@ internal/sim/citymap/harbour.json   committed; make check fails if it is stale
   the green's four maples) and **11 boxes** (eight benches, two planters and the
   ice cream cart).
 
-The harbour graph has 751 nodes (718 stand) and 702 goal nodes, room for the
+The harbour graph has 751 nodes (718 stand) and 699 goal nodes, room for the
 100-blob town to wander. `POST /api/run` with `"map": "harbour"` walks it.
 
 ## The rules a graph must keep
@@ -315,9 +315,10 @@ above stage by stage; `TestGraph` logs them.
 Before trap entries were ruled out (1,050 nodes, 72 of them with one),
 walkers stalled behind blobs they could not push. `sim`'s step 4, a new goal
 after 10 ticks standing still, fired about 14 times per run, and without it
-29 of 40 seeds had a blob reach fewer than 2 goals in a run. Now it fires 5
-times in 200 runs, and turning it off changes nothing on seeds 1–40: every
-blob reaches at least 15 goals per run, 23.3 on average.
+29 of 40 seeds had a blob reach fewer than 2 goals in a run. With them gone
+it fired 5 times in 200 runs, and turning it off changed nothing on seeds
+1–40. Blobs now have homes and regular spots to stay at
+([MODEL.md#habits](../MODEL.md#habits)), and it fired once in 200 runs.
 
 ## Why builds are bit-stable
 

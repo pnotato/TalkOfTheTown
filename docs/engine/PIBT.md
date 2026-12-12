@@ -212,6 +212,13 @@ conditions. Both are enforced in one place: goals must be nodes that
      this never ends (`TestStepStallsOnPocketGoals`).
    - Blobs may still be pushed into a spur or onto a pocket corner, and they
      leave again because their goals are elsewhere.
+   - A spur's mouth is a node `v` on the 2-core that a dead end leaves from. If
+     a blob stepping in from some neighbour clashes with every way on out of
+     `v` except the one into the dead end, `v` is not a goal either. Once the
+     spur is full, whoever stands on `v` can't be pushed off it, and everyone
+     in the spur is shut in. The harbour had three such goals. They were
+     harmless while blobs wandered, but a crowd living round them stalled for
+     up to 250 ticks.
 2. **No trap entries (`CheckGraph` rule 4).** At every node `v` with two or
    more neighbours, a blob arriving from any neighbour `a` must have a way
    on: some move `v → b`, `b ≠ a`, that does not conflict with `a → v`. If
@@ -231,8 +238,8 @@ conditions. Both are enforced in one place: goals must be nodes that
    - Pocket corners are exempt: `a → b` is a direct edge, so a pocket is on
      no shortest path and never blocks anyone's way through. That is why it
      only has to be kept out of the goals. After `CheckGraph`, the pockets
-     are the only nodes with a trap entry, so `GoalOK` (which rejects any
-     node with one) rejects exactly them.
+     are the only nodes with a trap entry, so in the 2-core `GoalOK` rejects
+     exactly them and the spur mouths above.
    - The city graph's builder leaves none (see
      [NAV_GRAPH.md](./NAV_GRAPH.md)). Before it did, the city had 72 nodes
      with a trap entry, and walkers stalled behind blobs on them.
@@ -299,7 +306,7 @@ never allocates (`TestStepNoAllocs`).
 | `graph.go` | `buildConflicts` | Move ids and per-move conflict lists, via a bucket grid |
 | `graph.go` | `buildHops` | All-pairs hop matrix by BFS from every node |
 | `graph.go` | `buildCore` | 2-core by peeling nodes with at most one neighbour |
-| `graph.go` | `buildGoals`, `pinch`, `bestExit`, `pocket` | Goal nodes: Stand, in the 2-core, no trap entry (after `CheckGraph`, not a pocket corner) |
+| `graph.go` | `buildGoals`, `pinch`, `bestExit`, `pocket` | Goal nodes: Stand, in the 2-core, and always with a way on that stays in it (after `CheckGraph`, not a pocket corner or a pinched spur mouth) |
 | `graph.go` | `Neighbors`, `Hops`, `Core`, `GoalOK`, `Conflicts`, `Fingerprint` | Read-only queries |
 | `graph.go` | `CheckGraph` and `rule*` | Brute-force recheck of the five graph rules (`rulePassThrough` is rule 4: no trap entries) |
 | `untrap.go` | `Untrap` | Cuts trap entries out of a hand-made edge list, as the city's builder does |

@@ -90,8 +90,9 @@ const (
 	ArousalFear     = 1.5
 	ArousalSadness  = 0.5
 	ArousalAnger    = 2.0
-	// Learning what shipped moves feelings ShipFeelRate per point of let-down, or of how good a
-	// product that kept its promise is, up to ShipFeelCap. MODEL.md#shipping-feelings
+	// Learning what shipped moves feelings ShipFeelRate per point of let-down, or 1/LossWeight of
+	// that per point of how good a product that kept its promise is, up to ShipFeelCap.
+	// MODEL.md#shipping-feelings
 	ShipFeelRate = 0.009
 	ShipFeelCap  = 0.80
 	// An effective let-down of d points is d / (d + AngerHalfGap) anger and the rest sadness.
@@ -102,7 +103,7 @@ const (
 	// Extra chance to act at anger 100. MODEL.md#feelings-change-behaviour
 	AngerActBoost = 0.25
 	// Every round each feeling fades this fraction back toward calm; anger slower. MODEL.md#calming-down
-	CalmRate      = 0.08
+	CalmRate      = 0.07
 	AngerCalmRate = 0.06
 )
 
@@ -156,7 +157,8 @@ func ire(b Blob) float64 {
 // MODEL.md#shipping-feelings
 func shipFeelings(gap, got, ire float64) (feelings, float64) {
 	if kept(gap) {
-		return pleased, math.Min(ShipFeelCap, ShipFeelRate*got)
+		// Losses count LossWeight times gains, in feelings as in perception. MODEL.md#shipping
+		return pleased, math.Min(ShipFeelCap, ShipFeelRate*got/LossWeight)
 	}
 	d := -gap * ire
 	anger := 100 * d / (d + AngerHalfGap)

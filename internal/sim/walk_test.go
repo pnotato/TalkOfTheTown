@@ -278,7 +278,11 @@ func watch(t *testing.T, w *walker, ticks int) walkStats {
 			goals[w.goal[i]] = i
 			switch {
 			case wasDwell[i] == 0 && w.dwell[i] > 0: // arrived
-				if w.at[i] != w.goal[i] || w.dwell[i] < DwellMinTicks || w.dwell[i] > DwellMaxTicks {
+				lo, hi := DwellMinTicks, DwellMaxTicks
+				if w.long[i] {
+					lo, hi = StayMinTicks, StayMaxTicks
+				}
+				if w.at[i] != w.goal[i] || w.dwell[i] < lo || w.dwell[i] > hi {
 					t.Fatalf("tick %d: blob %d starts dwelling %d ticks at %d, goal %d", tick, i, w.dwell[i], w.at[i], w.goal[i])
 				}
 				arrived[i] = tick
@@ -287,7 +291,8 @@ func watch(t *testing.T, w *walker, ticks int) walkStats {
 				}
 			case w.goal[i] != oldGoal[i]: // a new goal
 				h := g.Hops(w.at[i], w.goal[i])
-				if !g.GoalOK(w.goal[i]) || h < WanderMinHops || h > WanderMaxHops {
+				wander := h >= WanderMinHops && h <= WanderMaxHops
+				if !g.GoalOK(w.goal[i]) || !wander && !atPlace(w, i, oldGoal) {
 					t.Fatalf("tick %d: blob %d picks goal %d, %d hops away (GoalOK %v)", tick, i, w.goal[i], h, g.GoalOK(w.goal[i]))
 				}
 				if wasDwell[i] == 0 {
@@ -310,6 +315,31 @@ func watch(t *testing.T, w *walker, ticks int) walkStats {
 		checkTick(t, g, minSep, before, w.at, fmt.Sprintf("tick %d", tick))
 	}
 	return st
+}
+
+// atPlace reports whether blob i's goal is at one of its habits' places: its
+// parent's goal if it follows one, or else its home or a regular spot, on a
+// node where others can walk round it. oldGoal is every blob's goal before the
+// tick.
+func atPlace(w *walker, i int, oldGoal []int) bool {
+	if w.habits == nil {
+		return false
+	}
+	h := w.habits[i]
+	if p := h.parent; p >= 0 {
+		// Goals change in id order, so a later parent had not set off yet.
+		c := w.goal[p]
+		if p > i {
+			c = oldGoal[p]
+		}
+		return w.g.Hops(c, w.goal[i]) <= PlaceHops
+	}
+	if !w.long[i] || !slices.Contains(w.stays, w.goal[i]) {
+		return false
+	}
+	return slices.ContainsFunc([]int{h.home, h.spots[0], h.spots[1]}, func(v int) bool {
+		return w.g.Hops(v, w.goal[i]) <= PlaceHops
+	})
 }
 
 // checkTick recomputes the planner's guarantees from coordinates: every

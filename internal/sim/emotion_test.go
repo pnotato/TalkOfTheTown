@@ -362,6 +362,31 @@ func TestIre(t *testing.T) {
 	}
 }
 
+// MODEL.md#shipping-feelings: losses count LossWeight times gains, in feelings as in perception.
+func TestLetDownStirsMoreThanAKeptPromise(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		gap, got, ire float64
+		want          float64
+	}{
+		{"kept, as promised", 0, 60, 1, ShipFeelRate * 60 / LossWeight},
+		{"kept, better than heard", 15, 45, 1, ShipFeelRate * 45 / LossWeight},
+		{"kept, a little short", -15, 50, 2, ShipFeelRate * 50 / LossWeight},
+		{"let down by 40", -40, 50, 1, ShipFeelRate * 40},
+		{"let down by 40, skeptic", -40, 50, 2, ShipFeelRate * 80},
+		{"kept, capped", 0, 1000, 1, ShipFeelCap},
+	} {
+		if _, rate := shipFeelings(c.gap, c.got, c.ire); !near(rate, c.want) {
+			t.Errorf("%s: rate %v, want %v", c.name, rate, c.want)
+		}
+	}
+	_, pleased := shipFeelings(0, 40, 1)
+	_, upset := shipFeelings(-40, 80, 1)
+	if !near(upset, LossWeight*pleased) {
+		t.Errorf("a 40-point let-down stirs %v, a kept promise worth 40 %v: want %v times", upset, pleased, LossWeight)
+	}
+}
+
 // MODEL.md#shipping-feelings worked table: gap −50, prior calm 50 / surprise 50.
 func TestShipFeelingsWorkedValues(t *testing.T) {
 	for _, c := range []struct {

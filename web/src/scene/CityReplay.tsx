@@ -7,7 +7,7 @@ import Blob, { type BlobDrive } from "./Blob.tsx";
 import { useReducedMotion } from "./blobMedia.ts";
 import { cityActivities } from "./cityActivity.ts";
 import { SURFACE } from "./CityGround.tsx";
-import { CATCH_UP_FRACTION, MEET_FRACTION, stageRun } from "./conversations.ts";
+import { displayAt, MEET_FRACTION, stageRun } from "./conversations.ts";
 import {
   headingAt,
   moodAt,
@@ -22,13 +22,8 @@ import {
 // priority only orders the callbacks; unlike a positive one it leaves R3F rendering by itself.
 const BEFORE_BLOBS = -1;
 
-// Where the sim's path puts a blob this frame, reused so a frame allocates nothing.
-const simAt = { x: 0, z: 0 };
-
-/** 0 → 0 → 1 → 1 with no jolt at either end. */
-function smooth(t: number) {
-  return t * t * (3 - 2 * t);
-}
+// A blob that moves less than this in a frame keeps facing the way it was.
+const STANDING = 1e-3;
 
 interface Props {
   run: RunLog;
@@ -53,10 +48,11 @@ interface Props {
  *
  * One playhead, in ticks, moves every blob: each frame it writes every blob's spot and heading
  * into that blob's `drive`, all at the same moment of the same tick. When the sim has a blob
- * talking to another (rounds[].events), the pair walks to two neighbouring hex cells and talks
- * there for the latter part of the round (conversations.ts), because the sim's wander can leave
- * partners across the city. Everyone else walks the sim's path, and a blob leaving a conversation
- * eases back onto it, so the walk keeps the spacing the sim guaranteed wherever it is shown.
+ * talking to another (rounds[].events), the pair goes to two neighbouring hex cells and talks
+ * there for the latter part of the round; a pair too far apart to meet talks by phone instead
+ * (conversations.ts). Everyone else walks the sim's path, where the sim keeps blobs apart. A blob
+ * going to a conversation hurries along its path and then steps off it, and afterwards eases back
+ * on, all of which the sim knows nothing about, so it can brush past others or cut a corner.
  * Playing again after the end starts from the beginning. Reduced motion steps from tick to tick
  * instead of walking.
  */
@@ -93,15 +89,16 @@ export const CityReplay = memo(function CityReplay({
   const moods = useMemo(() => run.town.blobs.map((_, b) => moodAt(run, b, done)), [run, done]);
   // Which pairs meet on adjacent hex cells this round, and where everyone starts it.
   const staging = useMemo(() => stageRun(run), [run]);
-  // Blobs posting or scrolling this round, so the phone is out: their events say who they are.
+  // Blobs posting, scrolling or on a call this round, so the phone is out.
   const phones = useMemo(
     () =>
-      run.rounds.map((round) => {
+      run.rounds.map((round, r) => {
         const shown = new Set<number>();
         for (const event of round.events) if (event.p || event.s) shown.add(event.f);
+        staging[r].blobs.forEach((blob, b) => blob.call && shown.add(b));
         return shown;
       }),
-    [run],
+    [run, staging],
   );
   const [shownRound, setShownRound] = useState(0);
   // The speakers this round, so their speech bubbles are mounted; frames decide when they show.
@@ -110,6 +107,7 @@ export const CityReplay = memo(function CityReplay({
     for (const conversation of staging[shownRound]?.conversations ?? []) {
       speaking.add(conversation.speaker);
     }
+    staging[shownRound]?.blobs.forEach((blob, b) => blob.call === "speaker" && speaking.add(b));
     return speaking;
   }, [staging, shownRound]);
 
@@ -137,42 +135,28 @@ export const CityReplay = memo(function CityReplay({
     for (let b = 0; b < drives.length; b++) {
       const drive = drives[b];
       const blob = stage?.blobs[b];
+      const { x, z } = drive;
+      if (blob) displayAt(run, blob, b, round, frac, drive, reduceMotion);
+      else positionAt(run, b, t, drive);
+      const dx = drive.x - x;
+      const dz = drive.z - z;
+      if (Math.hypot(dx, dz) > STANDING) drive.yaw = Math.atan2(dx, dz);
+
       const role = blob?.role;
-      const phone = phones[round]?.has(b) ?? false;
-      if (blob && role) {
-        // Walk to this blob's hex cell, then stand on it and talk to its partner.
-        const meet = run.map.nodes[role.node];
-        const there = reduceMotion
-          ? frac >= MEET_FRACTION
-            ? 1
-            : 0
-          : smooth(Math.min(frac / MEET_FRACTION, 1));
-        drive.x = blob.from.x + (meet[0] - blob.from.x) * there;
-        drive.z = blob.from.z + (meet[1] - blob.from.z) * there;
-        if (there >= 1) {
-          const partner = stage.blobs[role.partner].role;
-          const other = partner ? run.map.nodes[partner.node] : meet;
+      const talkTime = frac >= MEET_FRACTION;
+      if (role) {
+        // Once on its hex cell, it faces its partner and talks or listens.
+        const partner = stage.blobs[role.partner].role;
+        if (talkTime && partner) {
+          const meet = run.map.nodes[role.node];
+          const other = run.map.nodes[partner.node];
           drive.yaw = Math.atan2(other[0] - meet[0], other[1] - meet[1]);
-          drive.talking = role.speaker;
-          drive.pose = role.speaker ? "lean" : "idle";
-        } else {
-          const dx = meet[0] - blob.from.x;
-          const dz = meet[1] - blob.from.z;
-          if (dx !== 0 || dz !== 0) drive.yaw = Math.atan2(dx, dz);
-          drive.talking = false;
-          drive.pose = "idle";
         }
+        drive.talking = talkTime && role.speaker;
+        drive.pose = talkTime && role.speaker ? "lean" : "idle";
       } else {
-        // Walk the sim's path, easing from wherever a conversation left this blob last round.
-        positionAt(run, b, t, simAt, reduceMotion);
-        const from = blob?.from ?? simAt;
-        const back = reduceMotion ? 1 : smooth(Math.min(frac / CATCH_UP_FRACTION, 1));
-        drive.x = from.x + (simAt.x - from.x) * back;
-        drive.z = from.z + (simAt.z - from.z) * back;
-        drive.talking = false;
-        drive.pose = phone ? "phone" : "idle";
-        const heading = headingAt(run, b, t);
-        if (heading !== null) drive.yaw = heading;
+        drive.talking = talkTime && blob?.call === "speaker";
+        drive.pose = phones[round]?.has(b) ? "phone" : "idle";
       }
     }
 

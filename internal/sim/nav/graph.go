@@ -181,12 +181,13 @@ func (g *Graph) Hops(u, v int) int {
 func (g *Graph) Core(u int) bool { return g.core[u] }
 
 // GoalOK reports whether v may be a goal: a Stand node in the 2-core that is
-// not a pinch. A pinch has a trap entry: a neighbour a such that a blob
-// stepping a -> v clashes with every move on out of v, so a blob dwelling on
-// v can never be pushed on by one arriving from a. After CheckGraph, the only
-// pinches left are pockets such as a hex area's 60° corner. Blobs may still
-// be pushed onto a pinch and leave it; they just never head for one (see
-// TestStepStallsOnPocketGoals).
+// not a pinch. A pinch has a neighbour a such that a blob stepping a -> v
+// clashes with every move on out of v that stays in the 2-core, so a blob
+// dwelling on v may have no way to be pushed on by one arriving from a. After
+// CheckGraph, the only pinches left are pockets such as a hex area's 60°
+// corner, and mouths of dead-end spurs where the spur is the only way on.
+// Blobs may still be pushed onto a pinch and leave it; they just never head
+// for one (see TestStepStallsOnPocketGoals).
 func (g *Graph) GoalOK(v int) bool { return g.goalOK[v] }
 
 // Conflicts reports whether two simultaneous moves u1 -> v1 and u2 -> v2
@@ -420,10 +421,18 @@ func (g *Graph) buildGoals(minSep float64) {
 	}
 }
 
-// pinch reports whether v has a trap entry (see trapEntry).
+// pinch reports whether a blob entering v, from some neighbour, could find no
+// way on within the 2-core. A way on into a dead end does not count: once the
+// spur is full, whoever is on v cannot be pushed off it.
 func (g *Graph) pinch(v int, minSep float64) bool {
 	for _, a := range g.adj[g.off[v]:g.off[v+1]] {
-		if _, d := g.bestExit(int(a), v); d >= 0 && d < minSep {
+		gap := -1.0
+		for _, b := range g.adj[g.off[v]:g.off[v+1]] {
+			if b != a && g.core[b] {
+				gap = max(gap, Swept(g.Nodes[a], g.Nodes[v], g.Nodes[v], g.Nodes[b]))
+			}
+		}
+		if gap < minSep {
 			return true
 		}
 	}

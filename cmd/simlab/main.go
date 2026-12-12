@@ -110,8 +110,8 @@ func main() {
 	out := flag.String("out", "", "directory for CSVs; empty writes none")
 	compare := flag.String("compare", "", "metrics.csv of an earlier run, to print the change")
 	quiet := flag.Bool("q", false, "do not print the table")
-	// Movement never reads or changes a score, so the smallest map gives the same numbers, faster.
-	mapName := flag.String("map", sim.MapHarbour, "map to walk")
+	// Blobs talk to whoever is near, so the map matters. The city is the default map of the game.
+	mapName := flag.String("map", sim.MapCity, "map to walk: city, town or harbour")
 	flag.Parse()
 
 	a, err := content.LoadAnnouncements()
