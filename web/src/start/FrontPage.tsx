@@ -4,8 +4,8 @@ import "../hud/hud.css";
 import "./start.css";
 
 /**
- * The newspaper page the cover, the setup and the loading screen are all printed on: a masthead
- * with the SIMULATED label, the page itself, and a band across the bottom for whatever comes next.
+ * The newspaper page the cover, the setup and the loading screen are all printed on: a masthead,
+ * the page itself, and a band across the bottom for whatever comes next.
  * The band is also the ground the blobs stand on.
  */
 export default function FrontPage({
@@ -35,7 +35,6 @@ export default function FrontPage({
             {brand}
           </a>
         )}
-        <p className="front-label">Simulated · Fictional people, companies and events</p>
       </header>
       <div className="front-body">{children}</div>
       <div className="front-band">{band}</div>

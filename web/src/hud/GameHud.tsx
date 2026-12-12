@@ -80,7 +80,7 @@ function SidePanel({
  * Everything drawn over the replay, laid out so the town stays the picture and each edge has one
  * job:
  *
- * - top left: who you are (the game, the SIMULATED label, the company; pressing it goes back to the
+ * - top left: who you are (the game and the company; pressing it goes back to the
  *   start), and under it the selected blob's card;
  * - top centre: the story the town is passing round (pressing it opens the feed);
  * - top right: Feed, People, Analytics and Settings;
@@ -150,7 +150,6 @@ export default function GameHud({
   const items = useMemo(() => (run ? feedAt(run.moments, round) : []), [run, round]);
   const headline = run ? headlineAt(run.moments, round) : undefined;
   const connection: Connection = run ? "online" : error ? "offline" : "pending";
-  const label = run?.label ?? "Simulated";
 
   // The feed button shows a dot for news that arrived while the feed was closed. A new run (or
   // map) starts unread.
@@ -237,7 +236,7 @@ export default function GameHud({
         <a
           className="hud-brand hud-glass"
           href="#/"
-          aria-label={`Talk of the Town, ${label}. Back to the start`}
+          aria-label="Talk of the Town. Back to the start"
           data-tip="Back to the start"
         >
           <BrandMark />
@@ -245,10 +244,7 @@ export default function GameHud({
             <span className="brand-title display">
               Talk <em>of the</em> Town
             </span>
-            <span className="brand-kicker">
-              {label}
-              {run && ` · ${run.company}`}
-            </span>
+            {run && <span className="brand-kicker">{run.company}</span>}
           </span>
         </a>
 
@@ -280,7 +276,6 @@ export default function GameHud({
             grid={grid}
             onGrid={onGrid}
             connection={connection}
-            label={label}
           />
         </nav>
       </div>

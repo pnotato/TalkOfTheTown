@@ -54,16 +54,6 @@
   height: 26px;
 }
 
-.front-label {
-  margin: 0;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-align: right;
-  text-transform: uppercase;
-}
-
 .front-body {
   position: relative;
   flex: 1 0 auto;
@@ -279,19 +269,10 @@
   outline: none;
 }
 
-.brief h2 {
-  margin: clamp(18px, 3vh, 30px) 0 clamp(8px, 1.2vh, 14px);
-  color: var(--accent-strong);
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
 .steps {
   display: grid;
   gap: clamp(8px, 1.4vh, 14px);
-  margin: 0;
+  margin: clamp(18px, 3vh, 30px) 0 0;
   padding: 0;
   list-style: none;
   font-size: clamp(16px, 1.4vw, 25px);
@@ -697,11 +678,6 @@
     gap: 24px;
     padding: 24px 0 28px;
     border: 0;
-  }
-
-  .front-label {
-    font-size: 9px;
-    letter-spacing: 0.08em;
   }
 }
 
