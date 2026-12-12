@@ -142,7 +142,8 @@ const CLOSE_PATH = "m5.6 5.6 8.8 8.8M14.4 5.6l-8.8 8.8";
  * age, shape and what the blob's face says; family; the two meters; traits; the current action
  * with whoever the blob is talking with; and, when the run has words, what the blob heard, thought
  * and said this round. The portrait and every named blob are buttons that take the camera to that
- * blob. `onStep`, when given, adds previous and next buttons beside close.
+ * blob. `onStep`, when given, adds previous and next buttons beside close. `children`, when given,
+ * go at the end of the card (the game puts the blob's thought log there).
  *
  * The profile comes from the page's catalog; the face, action, partner and live scores come from
  * the scene's activity report, falling back to the profile's resting values.
@@ -152,6 +153,7 @@ export default function BlobCard({
   onClose,
   onStep,
   takeFocus,
+  children,
 }: {
   profile: BlobProfile;
   onClose: () => void;
@@ -159,6 +161,7 @@ export default function BlobCard({
   onStep?: (direction: 1 | -1) => void;
   /** Asked once when the card appears: true puts keyboard focus on the name (a keyboard pick). */
   takeFocus?: () => boolean;
+  children?: ReactNode;
 }) {
   const { activities, focusBlob, catalog } = useBlobSelection();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -320,6 +323,8 @@ export default function BlobCard({
           )}
         </dl>
       )}
+
+      {children}
     </section>
   );
 }

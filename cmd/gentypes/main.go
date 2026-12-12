@@ -9,6 +9,8 @@
 //	struct               -> export interface, emitted once, in first-seen order
 //	enum string type     -> string-literal union of its registered values
 //	*T (struct field)    -> T | null (only directly on a field, not inside slices)
+//	`json:",omitempty"`  -> optional field (name?: T), since the key may be absent
+//	`ts:"optional"`      -> optional field too: always written now, but missing from older logs
 //
 // Anything else is an error, so a new field kind can't slip through silently.
 package main
@@ -17,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"talkofthetown/internal/sim"
@@ -46,6 +49,8 @@ var enums = []enum{
 		sim.TraitUnconvincing, sim.TraitCharismatic,
 		sim.TraitFamilyOriented, sim.TraitRecluse, sim.TraitLeader,
 	})},
+	// EmotionNone ("") is where RunEvent.de reports no change.
+	{reflect.TypeFor[sim.Emotion](), strs(append([]sim.Emotion{sim.EmotionNone}, sim.EmotionNames[:]...))},
 }
 
 func strs[T ~string](xs []T) []string {
@@ -101,10 +106,14 @@ func generate(roots []reflect.Type, enums []enum) (string, error) {
 		fmt.Fprintf(&b, "\nexport interface %s {\n", t.Name())
 		for f := range t.Fields() {
 			name := f.Name
-			if tag, _, _ := strings.Cut(f.Tag.Get("json"), ","); tag == "-" || !f.IsExported() {
+			tag, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if tag == "-" || !f.IsExported() {
 				continue
 			} else if tag != "" {
 				name = tag
+			}
+			if slices.Contains(strings.Split(opts, ","), "omitempty") || f.Tag.Get("ts") == "optional" {
+				name += "?"
 			}
 			ft, null := f.Type, ""
 			if ft.Kind() == reflect.Pointer {

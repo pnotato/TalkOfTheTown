@@ -42,6 +42,26 @@ const (
 // feelings is the sim's working copy of an emotion mix, as a list so rules can loop over it.
 type feelings [numEmotions]float64
 
+// Emotion names one feeling, spelt as its key in Emotions and EmotionLog.
+type Emotion string
+
+// The emotions, in the field order of Emotions, and EmotionNone for no emotion at all (where
+// RunEvent.Dominant has no change to report).
+const (
+	EmotionNone     Emotion = ""
+	EmotionCalm     Emotion = "calm"
+	EmotionJoy      Emotion = "joy"
+	EmotionTrust    Emotion = "trust"
+	EmotionSurprise Emotion = "surprise"
+	EmotionFear     Emotion = "fear"
+	EmotionSadness  Emotion = "sadness"
+	EmotionAnger    Emotion = "anger"
+)
+
+// EmotionNames is every emotion in field order, indexed like feelings.
+var EmotionNames = [numEmotions]Emotion{EmotionCalm, EmotionJoy, EmotionTrust, EmotionSurprise,
+	EmotionFear, EmotionSadness, EmotionAnger}
+
 func (e *Emotions) fields() [numEmotions]*float64 {
 	return [...]*float64{&e.Calm, &e.Joy, &e.Trust, &e.Surprise, &e.Fear, &e.Sadness, &e.Anger}
 }
@@ -194,4 +214,16 @@ func blend(e *feelings, m feelings, a float64) {
 	for k := range e {
 		e[k] += a * (m[k] - e[k])
 	}
+}
+
+// dominant is mix f's biggest share, which sets a blob's colour and face (MODEL.md#emotions). A
+// tie goes to the emotion that comes first in field order.
+func dominant(f feelings) Emotion {
+	best := 0
+	for k := range f {
+		if f[k] > f[best] {
+			best = k
+		}
+	}
+	return EmotionNames[best]
 }

@@ -56,7 +56,7 @@ const (
 // New returns the API handler. brain retells stories in /api/run. newVoice gives a run its
 // model-backed voice, which writes what blobs think and say unless the run asks for the
 // precomputed lines; nil means the server has none, and every run uses sim.StubVoice. If static
-// is non-nil it serves the built client at /.
+// is non-nil it serves the built client at /. JSON responses are gzipped for clients that ask.
 func New(cfg Config, brain sim.Brain, newVoice func() sim.Voice, static http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func New(cfg Config, brain sim.Brain, newVoice func() sim.Voice, static http.Han
 	if static != nil {
 		mux.Handle("/", static)
 	}
-	return mux
+	return gzipJSON(mux)
 }
 
 // handleTown serves GET /api/town?seed=N, with N a base-10 integer in 0..sim.MaxSeed.
@@ -175,8 +175,10 @@ func encodeJSON(v any) ([]byte, error) {
 	return b.Bytes(), err
 }
 
+// writeBody sets Content-Length so gzipJSON can leave small bodies alone.
 func writeBody(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }

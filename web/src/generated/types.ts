@@ -14,6 +14,8 @@ export type Trait =
   | "recluse"
   | "leader";
 
+export type Emotion = "" | "calm" | "joy" | "trust" | "surprise" | "fear" | "sadness" | "anger";
+
 export interface Town {
   blobs: Blob[];
   families: Family[];
@@ -21,6 +23,7 @@ export interface Town {
 }
 
 export interface RunLog {
+  version?: number;
   label: string;
   company: string;
   seed: number;
@@ -30,6 +33,7 @@ export interface RunLog {
   rounds: Round[];
   moments: MomentLog[];
   next: Pending | null;
+  stats?: Stats;
 }
 
 export interface Blob {
@@ -75,6 +79,8 @@ export interface Round {
   avgPerception: number;
   avgInterest: number;
   paths: number[][];
+  cy?: number;
+  co?: number[];
 }
 
 export interface MomentLog {
@@ -82,6 +88,7 @@ export interface MomentLog {
   round: number;
   optionId: string;
   headline: string;
+  text?: string;
   claimed: number;
   delivered: number;
   shipped: boolean;
@@ -99,6 +106,11 @@ export interface Pending {
   options: Option[];
 }
 
+export interface Stats {
+  moments: MomentStats[];
+  rounds: RoundStats[];
+}
+
 export interface Emotions {
   calm: number;
   joy: number;
@@ -113,10 +125,25 @@ export interface RunEvent {
   f: number;
   to: number[];
   p: boolean;
-  s: boolean;
+  s?: boolean;
   c: number;
+  h?: number;
+  src?: number;
+  hop?: number;
   dp: number[];
   di: number[];
+  tr?: number[];
+  cr?: number[];
+  pe?: number[];
+  ch?: number[];
+  re?: number[];
+  a?: number[];
+  ir?: number[];
+  gp?: number[];
+  gi?: number[];
+  x?: boolean[];
+  v?: boolean[];
+  de?: Emotion[];
   w: string;
   t: string;
   r: string[];
@@ -138,4 +165,34 @@ export interface Option {
   text: string;
   claimed: number;
   delivered: number;
+}
+
+export interface MomentStats {
+  heard: Spread[];
+  gap: Spread[];
+  drift: HopDrift[];
+  roundsTo50: number;
+  shipShock: number;
+}
+
+export interface RoundStats {
+  gain: number;
+  company: number;
+  decay: number;
+  decayShare: number;
+  angerDominant: number;
+  angerMean: number;
+}
+
+export interface Spread {
+  n: number;
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+export interface HopDrift {
+  hop: number;
+  n: number;
+  mean: number;
 }

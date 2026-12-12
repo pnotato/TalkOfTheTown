@@ -41,8 +41,11 @@ func (s *State) ship(claimed, delivered float64, rng *rand.Rand) []int {
 			continue
 		}
 		tried = append(tried, i)
+		p0 := b.perception
 		s.verdict(i, delivered, 1)
+		s.tally.shipDP += b.perception - p0
 		b.heard, b.hasHeard, b.sources[CompanyID] = delivered, true, true
+		b.via, b.depth = CompanyID, 0
 		s.news(b, ShipSpark)
 	}
 	s.feed, s.shipped = s.feed[:0], true
@@ -60,6 +63,7 @@ type MomentLog struct {
 	Round        int     `json:"round"`
 	OptionID     string  `json:"optionId"`
 	Headline     string  `json:"headline"`
+	Text         string  `json:"text" ts:"optional"` // the announcement's body; missing from older logs
 	Claimed      int     `json:"claimed"`
 	Delivered    int     `json:"delivered"`
 	Shipped      bool    `json:"shipped"`
@@ -174,6 +178,8 @@ func run(cfg Config, g *nav.Graph, seed uint64, choices []string) (RunLog, error
 	log.Label, log.Company, log.Moments = a.Label, a.Company.Name, []MomentLog{}
 	// Before the loop, so a run that stops at round 0 still places the blobs.
 	log.Map, log.Start = newWalkMap(g), slices.Clone(walk.at)
+	var reached []int // blobs the company told this round, if it announced
+rounds:
 	for r := range RunRounds {
 		k := r / MomentEvery
 		switch r % MomentEvery {
@@ -181,10 +187,10 @@ func run(cfg Config, g *nav.Graph, seed uint64, choices []string) (RunLog, error
 			if k >= len(choices) {
 				m := a.Moments[k]
 				log.Next = &Pending{ID: m.ID, Round: m.Round, Feature: m.Feature, Options: m.Options}
-				return log, nil
+				break rounds
 			}
 			o := opts[k]
-			reached := st.announce(float64(o.Claimed), rng)
+			reached = st.announce(float64(o.Claimed), rng)
 			log.Moments = append(log.Moments, MomentLog{ID: a.Moments[k].ID, Round: r, OptionID: o.ID,
 				Headline: o.Headline, Claimed: o.Claimed, Delivered: o.Delivered, ShippedRound: -1, Credibility: st.Credibility, Reached: reached, Tried: []int{}})
 		case ShipAfter:
@@ -195,8 +201,9 @@ func run(cfg Config, g *nav.Graph, seed uint64, choices []string) (RunLog, error
 		}
 		paths := walk.round(TicksPerRound) // MODEL.md#round-order: movement, then actions
 		round := st.Step(rng)
-		round.Paths = paths
+		round.Paths, round.Company, reached = paths, reached, nil
 		log.Rounds = append(log.Rounds, round)
 	}
+	log.Stats = computeStats(&log, st.tallies)
 	return log, nil
 }

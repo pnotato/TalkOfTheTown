@@ -123,11 +123,11 @@ export default function SettingsMenu({
           <h3 id={`${id}-run`}>Run</h3>
           <div className="setting">
             <span>
-              Seed <strong className="setting-value">{seed}</strong>
+              Game <strong className="setting-value">{seed}</strong>
             </span>
             <button type="button" className="hud-button" onClick={onNewSeed}>
               <ShuffleIcon />
-              New seed
+              New game
             </button>
           </div>
         </section>
