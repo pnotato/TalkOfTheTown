@@ -23,7 +23,7 @@ export type CastMember = {
   line: string;
 };
 
-/** Left to right. Wick is the fictional company's chat assistant. */
+/** Left to right. TalkBot is the fictional company's chat assistant. */
 export const CAST: readonly CastMember[] = [
   {
     shape: "circle",
@@ -32,7 +32,7 @@ export const CAST: readonly CastMember[] = [
     mood: "smile",
     hears: "idle",
     tells: "lean",
-    line: "Wick drafts short emails.",
+    line: "TalkBot drafts short emails.",
   },
   {
     shape: "star",
@@ -41,7 +41,7 @@ export const CAST: readonly CastMember[] = [
     mood: "o",
     hears: "bounce",
     tells: "bounce",
-    line: "Wick answers all your emails!",
+    line: "TalkBot answers all your emails!",
   },
   {
     shape: "tear",
@@ -50,7 +50,7 @@ export const CAST: readonly CastMember[] = [
     mood: "frown",
     hears: "recoil",
     tells: "lean",
-    line: "Wick READS all your emails?",
+    line: "TalkBot READS all your emails?",
   },
   {
     shape: "capsule",
@@ -59,7 +59,7 @@ export const CAST: readonly CastMember[] = [
     mood: "worried",
     hears: "tremble",
     tells: "tremble",
-    line: "Wick emailed my boss?!",
+    line: "TalkBot emailed my boss?!",
   },
   {
     shape: "square",
@@ -68,7 +68,7 @@ export const CAST: readonly CastMember[] = [
     mood: "angry",
     hears: "recoil",
     tells: "shake",
-    line: "Wick IS my boss now.",
+    line: "TalkBot IS my boss now.",
   },
   {
     shape: "triangle",
@@ -77,7 +77,7 @@ export const CAST: readonly CastMember[] = [
     mood: "angry",
     hears: "shake",
     tells: "phone",
-    line: "#WickIsBoss",
+    line: "#TalkBotIsBoss",
   },
 ];
 

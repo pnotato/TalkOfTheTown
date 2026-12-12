@@ -22,7 +22,7 @@ function event(overrides: Partial<RunEvent>): RunEvent {
     c: 50,
     dp: [1],
     di: [2],
-    w: "Wick is out.",
+    w: "TalkBot is out.",
     t: "People should know.",
     r: ["Huh."],
     ...overrides,
